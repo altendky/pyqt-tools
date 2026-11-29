@@ -219,7 +219,7 @@ jobs:
         with:
           python-version: ${{ needs.config.outputs.build_python }}
       - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        uses: TheMrMilchmann/setup-msvc-dev@b01428496a7be6ea8716337c299ffccc9fadc0c8 # v4.1.1
         with:
           arch: x64
       - name: Build wheel
@@ -423,7 +423,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        uses: TheMrMilchmann/setup-msvc-dev@b01428496a7be6ea8716337c299ffccc9fadc0c8 # v4.1.1
         with:
           arch: x64
       - name: Build wheel
@@ -761,7 +761,8 @@ jobs:
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
         with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
+          # client-id also accepts the App ID.
+          client-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
       # Tags created with GITHUB_TOKEN would not start the release run.
@@ -874,7 +875,8 @@ jobs:
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
         with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
+          # client-id also accepts the App ID.
+          client-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
