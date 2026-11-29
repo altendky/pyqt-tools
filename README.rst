@@ -28,8 +28,9 @@ separately, for both Qt 5 and Qt 6.
 
 Each package depends on the one listed above it, except that pyqt-tools
 depends on pyqt-plugins only through its ``plugins`` extra.  Most users want
-pyqt5-tools or pyqt6-tools; see `packages/pyqt-tools`_ for installation and
-usage.
+pyqt5-tools or pyqt6-tools; see `packages/pyqt-tools`_ for the supported Qt,
+Python and platform versions, installation and usage.  The CI matrix is set in
+``.github/ci-config.json``.
 
 These packages were previously developed in the separate qt-applications,
 qt-tools, and pyqt-plugins repositories, whose full histories were merged in
