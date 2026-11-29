@@ -27,7 +27,7 @@ qt_applications = import_it("qt_applications")
 fspath = getattr(os, 'fspath', str)
 
 
-from ._version import __version__
+from ._version import __version__ as __version__  # noqa: E402
 
 
 def bin_path():

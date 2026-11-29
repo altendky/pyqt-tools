@@ -23,7 +23,7 @@ qt_applications = import_it("qt_applications")
 import_it("qt_applications", "_applications")
 
 
-from ._version import __version__
+from ._version import __version__ as __version__  # noqa: E402
 
 
 _root = pathlib.Path(__file__).absolute().parent

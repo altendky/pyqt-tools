@@ -312,7 +312,7 @@ def qmlscene(
         extras.append('--help')
 
     if run_qml_example:
-        qml2_import_paths = qml2_import_paths + (os.fspath(here),)
+        qml2_import_paths = (*qml2_import_paths, os.fspath(here))
         extras.append(os.fspath(
             pathlib.Path(pyqt_plugins.examples.__file__).parent / 'qmlapp.qml'
         ))
@@ -373,7 +373,7 @@ def qmltestrunner(
         extras.append('--help')
 
     if test_qml_example:
-        qml2_import_paths = qml2_import_paths + (os.fspath(here),)
+        qml2_import_paths = (*qml2_import_paths, os.fspath(here))
         extras.extend([
             '-input',
             os.fspath(

@@ -453,10 +453,10 @@ def download_base(
 
 def get_down(file, url, *args, **kwargs):
     return download_base(
+        *args,
         file=file,
         method='GET',
         url=url,
-        *args,
         **kwargs,
     )
 
@@ -632,7 +632,7 @@ def build(configuration: Configuration):
     destinations.create_directories()
 
     checkpoint('Define Plugins')
-    platform_plugin_type = {
+    platform_plugin_type = {  # noqa: F841
         'linux': LinuxPlugin,
         'win32': Win32Plugin,
         'darwin': DarwinPlugin,

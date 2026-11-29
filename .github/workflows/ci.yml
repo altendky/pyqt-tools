@@ -157,7 +157,8 @@ jobs:
                 # run, or not used by CI at all.
                 .markdownlint-cli2.yaml | .mergify.yml | .mise/* | .pre-commit-config.yaml | \
                   .github/workflows/renovate.yml | .github/zizmor.yml | \
-                  AGENTS.md | README.rst | docs/* | mise.lock | mise.toml | renovate.json5)
+                  AGENTS.md | README.rst | docs/* | mise.lock | mise.toml | renovate.json5 | \
+                  ruff.toml)
                   index=${#packages[@]} ;;
                 *) index=0 ;;
               esac

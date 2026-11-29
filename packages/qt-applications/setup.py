@@ -13,10 +13,10 @@ fspath = getattr(os, 'fspath', str)
 sys.path.insert(0, fspath(here))
 # TODO: yuck, put the _build command in a separate project and
 #       _build-requires it?
-import _build
+import _build  # noqa: E402
 sys.path.pop(0)
 
-import setuptools
+import setuptools  # noqa: E402
 
 try:
     import wheel.bdist_wheel

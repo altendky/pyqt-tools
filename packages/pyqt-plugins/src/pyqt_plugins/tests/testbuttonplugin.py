@@ -8,10 +8,7 @@ major = None
 def import_it(*segments):
     global major
 
-    if major is None:
-        options = [5, 6]
-    else:
-        options = [major]
+    options = [5, 6] if major is None else [major]
 
     error = None
     for major in options:

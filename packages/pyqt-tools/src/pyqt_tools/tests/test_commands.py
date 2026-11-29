@@ -108,7 +108,7 @@ def test_qml2_import_path_without_plugins(calls, tmp_path, application):
     )
 
     assert result.exit_code == 0
-    [(command, env)] = calls
+    [(_command, env)] = calls
     paths = env['QML2_IMPORT_PATH'].split(os.pathsep)
     assert paths[0] == os.fspath(import_path.resolve())
 

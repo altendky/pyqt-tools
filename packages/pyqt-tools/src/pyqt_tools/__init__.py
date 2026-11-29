@@ -1,4 +1,4 @@
-from ._version import __version__
+from ._version import __version__ as __version__
 
 
 # TODO: CAMPid 0970432108721340872130742130870874321

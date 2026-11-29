@@ -1,12 +1,12 @@
 import sys
 sys.stderr.write('exampleqmlitemplugin.py debug: : just imported sys\n')
 sys.stderr.flush()
-import traceback
+import traceback  # noqa: E402
 sys.stderr.write('exampleqmlitemplugin.py debug: : just imported traceback\n')
 sys.stderr.flush()
 
 # TODO: CAMPid 0970432108721340872130742130870874321
-import importlib
+import importlib  # noqa: E402
 
 major = None
 
@@ -14,10 +14,7 @@ major = None
 def import_it(*segments):
     global major
 
-    if major is None:
-        options = [5, 6]
-    else:
-        options = [major]
+    options = [5, 6] if major is None else [major]
 
     error = None
     for major in options:

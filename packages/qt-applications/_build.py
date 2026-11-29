@@ -574,11 +574,7 @@ class DarwinDotApp:
         return applications
 
 
-AnyApplication = typing.Union[
-    DarwinExecutable,
-    DarwinDotApp,
-    Win32Executable,
-]
+AnyApplication = DarwinExecutable | DarwinDotApp | Win32Executable
 
 application_types_by_platform = {   # typing.Dict[str, typing.List[AnyApplication]]
     'linux': [LinuxExecutable],
@@ -822,10 +818,10 @@ def download_base(
 
 def get_down(file, url, *args, **kwargs):
     return download_base(
+        *args,
         file=file,
         method='GET',
         url=url,
-        *args,
         **kwargs,
     )
 

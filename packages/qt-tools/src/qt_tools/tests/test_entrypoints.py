@@ -13,8 +13,8 @@ scripts_path = pathlib.Path(sysconfig.get_path('scripts'))
 
 
 # TODO: CAMPid 0970432108721340872130742130870874321
-import importlib
-import importlib.metadata
+import importlib  # noqa: E402
+import importlib.metadata  # noqa: E402
 
 major = int(importlib.metadata.version(__name__.partition('.')[0]).partition(".")[0])
 
