@@ -30,7 +30,7 @@ qt_version = pad_version(os.environ.setdefault("QT_VERSION", "6.1.0"))
 qt_major_version = qt_version.partition(".")[0]
 
 # Inclusive of the lower bound and exclusive of the upper
-qt_applications_wrapper_range = ["2.2", "3"]
+qt_applications_wrapper_range = ["2.2", "4"]
 
 qt_applications_version_format = ">={qt}.{wrapper[0]}, <{qt}.{wrapper[1]}"
 qt_applications_version_specifier = qt_applications_version_format.format(
