@@ -447,6 +447,16 @@ def get_down(file, url, *args, **kwargs):
     )
 
 
+# CI runners sometimes lose DNS or their connection for a moment.  Each attempt
+# rewrites the file from the start.
+@tenacity.retry(
+    reraise=True,
+    retry=tenacity.retry_if_exception_type(
+        (requests.exceptions.ConnectionError, requests.exceptions.Timeout),
+    ),
+    stop=tenacity.stop_after_attempt(5),
+    wait=tenacity.wait_exponential(multiplier=5, max=60),
+)
 def save_sdist(project, version, directory):
     project_url = hyperlink.URL(
         scheme="https",

@@ -156,7 +156,8 @@ jobs:
                 # Used only by the mise and pre-commit jobs, which always
                 # run, or not used by CI at all.
                 .markdownlint-cli2.yaml | .mergify.yml | .mise/* | .pre-commit-config.yaml | \
-                  .github/workflows/renovate.yml | .github/zizmor.yml | \
+                  .github/workflows/renovate.yml | .github/workflows/pr-closed.yml | \
+                  .github/workflows/rerun-network-failures.yml | .github/zizmor.yml | \
                   AGENTS.md | README.rst | docs/* | mise.lock | mise.toml | renovate.json5 | \
                   .git-blame-ignore-revs | ruff.toml)
                   index=${#packages[@]} ;;
