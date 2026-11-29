@@ -235,7 +235,7 @@ jobs:
         with:
           path: packages/qt-applications/dist
           key: ${{ steps.key.outputs.key }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qt-applications-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: packages/qt-applications/dist/*.whl
@@ -269,7 +269,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           venv: 'true'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
@@ -316,7 +316,7 @@ jobs:
         with:
           python-version: ${{ needs.config.outputs.build_python }}
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-applications-linux-x86_64-qt${{ matrix.qt.qt }}
           path: wheelhouse
@@ -333,7 +333,7 @@ jobs:
         with:
           path: packages/qt-tools/dist
           key: ${{ steps.key.outputs.key }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qt-tools-qt${{ matrix.qt.qt }}
           path: packages/qt-tools/dist/*.whl
@@ -368,11 +368,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           venv: 'true'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-tools-qt${{ matrix.qt.qt }}
           path: wheelhouse
@@ -459,7 +459,7 @@ jobs:
         with:
           path: packages/pyqt-plugins/dist
           key: ${{ steps.key.outputs.key }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pyqt-plugins-${{ matrix.platform.name }}-py${{ matrix.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: packages/pyqt-plugins/dist/*.whl
@@ -496,15 +496,15 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           venv: 'true'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-tools-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pyqt-plugins-${{ matrix.platform.name }}-py${{ matrix.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
@@ -577,15 +577,15 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           python-version: ${{ matrix.other.python }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-applications-linux-x86_64-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-tools-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pyqt-plugins-linux-x86_64-py${{ matrix.other.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
@@ -639,7 +639,7 @@ jobs:
         with:
           path: packages/pyqt-tools/dist
           key: ${{ steps.key.outputs.key }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pyqt-tools-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: packages/pyqt-tools/dist/*.whl
@@ -677,19 +677,19 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           venv: 'true'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: qt-tools-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pyqt-plugins-${{ matrix.platform.name }}-py${{ matrix.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pyqt-tools-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
@@ -785,22 +785,22 @@ jobs:
         with:
           persist-credentials: false
       - if: contains(fromJSON(needs.release-plan.outputs.packages), 'qt-applications')
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: qt-applications-*
           path: artifacts/qt-applications
       - if: contains(fromJSON(needs.release-plan.outputs.packages), 'qt-tools')
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: qt-tools-*
           path: artifacts/qt-tools
       - if: contains(fromJSON(needs.release-plan.outputs.packages), 'pyqt-plugins')
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pyqt-plugins-*
           path: artifacts/pyqt-plugins
       - if: contains(fromJSON(needs.release-plan.outputs.packages), 'pyqt-tools')
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pyqt-tools-*
           path: artifacts/pyqt-tools
@@ -829,7 +829,7 @@ jobs:
         with:
           packages-dir: dist/pyqt-tools/
           skip-existing: true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-wheels
           path: dist/
@@ -849,7 +849,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-wheels
           path: dist
