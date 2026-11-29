@@ -1,4 +1,3 @@
-import functools
 import os
 import subprocess
 import sys
@@ -11,23 +10,26 @@ def import_it(*segments):
     import importlib
     import importlib.metadata
 
-    major = int(importlib.metadata.version(__name__.partition('.')[0]).partition(".")[0])
+    major = int(
+        importlib.metadata.version(__name__.partition(".")[0]).partition(".")[0]
+    )
 
     m = {
-        "pyqt_tools": "pyqt{major}_tools".format(major=major),
-        "pyqt_plugins": "pyqt{major}_plugins".format(major=major),
-        "qt_tools": "qt{major}_tools".format(major=major),
-        "qt_applications": "qt{major}_applications".format(major=major),
+        "pyqt_tools": f"pyqt{major}_tools",
+        "pyqt_plugins": f"pyqt{major}_plugins",
+        "qt_tools": f"qt{major}_tools",
+        "qt_applications": f"qt{major}_applications",
     }
 
     majored = [m[segments[0]], *segments[1:]]
     return importlib.import_module(".".join(majored))
 
+
 qt_applications = import_it("qt_applications")
 qt_tools = import_it("qt_tools")
 
 
-fspath = getattr(os, 'fspath', str)
+fspath = getattr(os, "fspath", str)
 
 
 @click.group()
@@ -36,10 +38,10 @@ def main():
 
 
 def run(
-        application_name,
-        args=(),
-        environment=os.environ,
-        sys_platform=sys.platform,
+    application_name,
+    args=(),
+    environment=os.environ,
+    sys_platform=sys.platform,
 ):
     modified_environment = qt_tools.create_environment(
         reference=environment,

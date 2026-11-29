@@ -10,13 +10,12 @@ import os
 import pathlib
 import sys
 
-from ... import exceptiondialog
-from ... import import_it
+from ... import exceptiondialog, import_it
 
-QtCore = import_it('PyQt', 'QtCore')
-QtWidgets = import_it('PyQt', 'QtWidgets')
+QtCore = import_it("PyQt", "QtCore")
+QtWidgets = import_it("PyQt", "QtWidgets")
 
-test_path_env_var = 'PYQT_PLUGINS_EXCEPTION_DIALOG_TEST_PATH'
+test_path_env_var = "PYQT_PLUGINS_EXCEPTION_DIALOG_TEST_PATH"
 
 
 def install():
@@ -36,17 +35,24 @@ def record(path, hook, attempts=100):
     # Designer has modal dialogs of its own, such as New Form.
     if not isinstance(dialog, exceptiondialog.Dialog):
         if attempts > 0:
-            QtCore.QTimer.singleShot(100, functools.partial(
-                record,
-                path=path,
-                hook=hook,
-                attempts=attempts - 1,
-            ))
+            QtCore.QTimer.singleShot(
+                100,
+                functools.partial(
+                    record,
+                    path=path,
+                    hook=hook,
+                    attempts=attempts - 1,
+                ),
+            )
         return
 
     text = dialog.ui.message.toPlainText()
-    path.write_text(json.dumps({
-        'hook': '{}.{}'.format(hook.__module__, hook.__qualname__),
-        'text': text,
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "hook": f"{hook.__module__}.{hook.__qualname__}",
+                "text": text,
+            }
+        )
+    )
     dialog.accept()

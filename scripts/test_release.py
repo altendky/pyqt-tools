@@ -14,13 +14,22 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
-import release  # noqa: E402
-from release import PACKAGES, Release, ReleaseError  # noqa: E402
+import release
+from release import PACKAGES, Release, ReleaseError
 
 
 class VersionTests(unittest.TestCase):
     def test_order(self):
-        ordered = ["1.3", "1.4.dev0", "1.4.dev1", "1.4", "1.4.1.dev0", "1.4.1", "1.5.dev0", "2"]
+        ordered = [
+            "1.3",
+            "1.4.dev0",
+            "1.4.dev1",
+            "1.4",
+            "1.4.1.dev0",
+            "1.4.1",
+            "1.5.dev0",
+            "2",
+        ]
         keys = [release.parse_version(version) for version in ordered]
         self.assertEqual(keys, sorted(keys))
         self.assertEqual(len(set(keys)), len(keys))
@@ -29,7 +38,17 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(release.parse_version("2.4"), release.parse_version("2.4.0"))
 
     def test_invalid(self):
-        for value in ["", "v1.4", "1.04", "1.4rc1", "1.4.post1", "1.4+local", "1..4", "1.4.dev", "1.4.dev01"]:
+        for value in [
+            "",
+            "v1.4",
+            "1.04",
+            "1.4rc1",
+            "1.4.post1",
+            "1.4+local",
+            "1..4",
+            "1.4.dev",
+            "1.4.dev01",
+        ]:
             with self.subTest(value=value), self.assertRaises(ReleaseError):
                 release.parse_version(value)
 
@@ -51,9 +70,14 @@ class VersionTests(unittest.TestCase):
         text = '# A comment.\n__version__ = "2.4.dev0"\n'
         self.assertEqual(release.read_version_text(text, "file"), "2.4.dev0")
         self.assertEqual(
-            release.replace_version_text(text, "2.4", "file"), '# A comment.\n__version__ = "2.4"\n',
+            release.replace_version_text(text, "2.4", "file"),
+            '# A comment.\n__version__ = "2.4"\n',
         )
-        for bad in ["", '__version__ = "1"\n__version__ = "2"\n', '__version__ = "x"\n']:
+        for bad in [
+            "",
+            '__version__ = "1"\n__version__ = "2"\n',
+            '__version__ = "x"\n',
+        ]:
             with self.subTest(bad=bad), self.assertRaises(ReleaseError):
                 release.read_version_text(bad, "file")
 
@@ -67,25 +91,54 @@ class VersionTests(unittest.TestCase):
     def test_parse_tag(self):
         self.assertEqual(release.parse_tag("qt-tools-v1.4"), ("qt-tools", "1.4"))
         self.assertEqual(release.parse_tag("pyqt-tools-v3.3"), ("pyqt-tools", "3.3"))
-        self.assertEqual(release.parse_tag("qt-applications-v2"), ("qt-applications", "2"))
-        for tag in ["pyqt-tools-v5.7.dev10", "qt-applications-v2.1-macOS", "qt-tools-v1.0.1-5.15.2",
-                    "pyqt-tools-v1.4rc0", "v3.3", "other-v1.0"]:
+        self.assertEqual(
+            release.parse_tag("qt-applications-v2"), ("qt-applications", "2")
+        )
+        for tag in [
+            "pyqt-tools-v5.7.dev10",
+            "qt-applications-v2.1-macOS",
+            "qt-tools-v1.0.1-5.15.2",
+            "pyqt-tools-v1.4rc0",
+            "v3.3",
+            "other-v1.0",
+        ]:
             with self.subTest(tag=tag):
                 self.assertIsNone(release.parse_tag(tag))
 
     def test_latest_release_tag_ignores_other_forms(self):
-        tags = {"pyqt-tools-v3.3": "a", "pyqt-tools-v5.7.dev10": "b", "pyqt-tools-v3.0.3": "c", "qt-tools-v9": "d"}
-        self.assertEqual(release.latest_release_tag(tags, "pyqt-tools"), "pyqt-tools-v3.3")
+        tags = {
+            "pyqt-tools-v3.3": "a",
+            "pyqt-tools-v5.7.dev10": "b",
+            "pyqt-tools-v3.0.3": "c",
+            "qt-tools-v9": "d",
+        }
+        self.assertEqual(
+            release.latest_release_tag(tags, "pyqt-tools"), "pyqt-tools-v3.3"
+        )
         self.assertIsNone(release.latest_release_tag(tags, "pyqt-plugins"))
 
     def test_releases_from_environment(self):
-        items = [Release("qt-tools", "1.4").to_json(), Release("pyqt-tools", "4.0").to_json()]
+        items = [
+            Release("qt-tools", "1.4").to_json(),
+            Release("pyqt-tools", "4.0").to_json(),
+        ]
         self.assertEqual(
             release.releases_from_environment({"RELEASES": json.dumps(items)}),
             [Release("qt-tools", "1.4"), Release("pyqt-tools", "4.0")],
         )
-        for bad in [[], items[::-1], [items[0], items[0]], [{**items[0], "tag": "qt-tools-v9"}],
-                    [{"package": "qt-tools", "version": "1.4.dev0", "tag": "qt-tools-v1.4.dev0"}]]:
+        for bad in [
+            [],
+            items[::-1],
+            [items[0], items[0]],
+            [{**items[0], "tag": "qt-tools-v9"}],
+            [
+                {
+                    "package": "qt-tools",
+                    "version": "1.4.dev0",
+                    "tag": "qt-tools-v1.4.dev0",
+                }
+            ],
+        ]:
             with self.subTest(bad=bad), self.assertRaises(ReleaseError):
                 release.releases_from_environment({"RELEASES": json.dumps(bad)})
 
@@ -100,15 +153,21 @@ class GitTestCase(unittest.TestCase):
         self.root.mkdir()
         config = pathlib.Path(directory.name) / "gitconfig"
         config.write_text("")
-        environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-        environment.update({
-            "GIT_CONFIG_GLOBAL": str(config),
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_AUTHOR_NAME": "Test",
-            "GIT_AUTHOR_EMAIL": "test@example.invalid",
-            "GIT_COMMITTER_NAME": "Test",
-            "GIT_COMMITTER_EMAIL": "test@example.invalid",
-        })
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("GIT_")
+        }
+        environment.update(
+            {
+                "GIT_CONFIG_GLOBAL": str(config),
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            }
+        )
         self.enterContext(mock.patch.dict(os.environ, environment, clear=True))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.git("init", "--quiet", "--initial-branch=main")
@@ -121,7 +180,11 @@ class GitTestCase(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.run(
-            ["git", *args], cwd=self.root, check=True, text=True, capture_output=True,
+            ["git", *args],
+            cwd=self.root,
+            check=True,
+            text=True,
+            capture_output=True,
         ).stdout.strip()
 
     def write(self, path, text):
@@ -130,7 +193,9 @@ class GitTestCase(unittest.TestCase):
         path.write_text(text)
 
     def set_version(self, package, version):
-        self.write(release.version_path(package), f'# Version.\n__version__ = "{version}"\n')
+        self.write(
+            release.version_path(package), f'# Version.\n__version__ = "{version}"\n'
+        )
 
     def commit(self, message):
         self.git("add", "--all")
@@ -159,7 +224,9 @@ class ReleaseOrderTests(GitTestCase):
         self.head = self.commit("Start development")
 
     def check(self, releasing):
-        release.check_release_order(self.root, self.tags(), self.git("rev-parse", "HEAD"), set(releasing))
+        release.check_release_order(
+            self.root, self.tags(), self.git("rev-parse", "HEAD"), set(releasing)
+        )
 
     def test_unchanged_upstream_allows_downstream(self):
         self.check({"pyqt-tools"})
@@ -167,7 +234,9 @@ class ReleaseOrderTests(GitTestCase):
     def test_upstream_change_refuses_downstream(self):
         self.write("packages/qt-tools/setup.py", "# changed\n")
         self.commit("Change qt-tools")
-        with self.assertRaisesRegex(ReleaseError, "pyqt-tools needs qt-tools, which changed since qt-tools-v1.0"):
+        with self.assertRaisesRegex(
+            ReleaseError, "pyqt-tools needs qt-tools, which changed since qt-tools-v1.0"
+        ):
             self.check({"pyqt-tools"})
         with self.assertRaisesRegex(ReleaseError, "pyqt-plugins needs qt-tools"):
             self.check({"pyqt-plugins"})
@@ -190,7 +259,10 @@ class ReleaseOrderTests(GitTestCase):
     def test_extra_sources(self):
         self.write(".github/scripts/platform_tag.py", "# changed\n")
         self.commit("Change platform tags")
-        with self.assertRaisesRegex(ReleaseError, "pyqt-tools needs qt-applications.*\n.*pyqt-tools needs pyqt-plugins"):
+        with self.assertRaisesRegex(
+            ReleaseError,
+            "pyqt-tools needs qt-applications.*\n.*pyqt-tools needs pyqt-plugins",
+        ):
             self.check({"pyqt-tools"})
         with self.assertRaisesRegex(ReleaseError, "qt-tools needs qt-applications"):
             self.check({"qt-tools"})
@@ -205,7 +277,9 @@ class ReleaseOrderTests(GitTestCase):
     def test_unreleased_upstream(self):
         self.git("tag", "--delete", "qt-applications-v1.0")
         self.git("tag", "qt-applications-v0.9.dev1", "HEAD~1")
-        with self.assertRaisesRegex(ReleaseError, "qt-applications, which has no release tag"):
+        with self.assertRaisesRegex(
+            ReleaseError, "qt-applications, which has no release tag"
+        ):
             self.check({"qt-tools"})
 
     def test_uses_the_latest_release_in_history(self):
@@ -227,16 +301,28 @@ class PendingReleaseTests(GitTestCase):
         self.set_version("qt-tools", "1.1")
         head = self.commit("Release qt-tools 1.1")
         # Everything else is still at the tagged 1.0 until post-release merges.
-        self.assertEqual(release.pending_releases(self.root, self.tags(), head), [Release("qt-tools", "1.1")])
+        self.assertEqual(
+            release.pending_releases(self.root, self.tags(), head),
+            [Release("qt-tools", "1.1")],
+        )
         self.git("tag", "qt-tools-v1.1")
-        self.assertEqual(release.pending_releases(self.root, self.tags(), head), [Release("qt-tools", "1.1")])
+        self.assertEqual(
+            release.pending_releases(self.root, self.tags(), head),
+            [Release("qt-tools", "1.1")],
+        )
         # The earlier release commit still has its own tags.
         self.assertEqual(
-            release.pending_releases(self.root, self.tags(), old), [Release(package, "1.0") for package in PACKAGES],
+            release.pending_releases(self.root, self.tags(), old),
+            [Release(package, "1.0") for package in PACKAGES],
         )
 
     def test_development_versions_are_not_releases(self):
-        self.assertEqual(release.pending_releases(self.root, self.tags(), self.git("rev-parse", "HEAD")), [])
+        self.assertEqual(
+            release.pending_releases(
+                self.root, self.tags(), self.git("rev-parse", "HEAD")
+            ),
+            [],
+        )
 
 
 def environment(tag, sha, event="push"):
@@ -266,11 +352,27 @@ class PlanTests(GitTestCase):
         return release.plan(self.root, environment(tag, self.head))
 
     def test_branch_and_pull_request_runs_build(self):
-        expected = {"build": "true", "publish": "false", "packages": "[]", "releases": "[]"}
-        self.assertEqual(release.plan(self.root, {"GITHUB_EVENT_NAME": "pull_request"}), expected)
-        self.assertEqual(release.plan(self.root, {"GITHUB_EVENT_NAME": "push", "GITHUB_REF_TYPE": "branch"}), expected)
+        expected = {
+            "build": "true",
+            "publish": "false",
+            "packages": "[]",
+            "releases": "[]",
+        }
         self.assertEqual(
-            release.plan(self.root, {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF_TYPE": "tag"}), expected,
+            release.plan(self.root, {"GITHUB_EVENT_NAME": "pull_request"}), expected
+        )
+        self.assertEqual(
+            release.plan(
+                self.root, {"GITHUB_EVENT_NAME": "push", "GITHUB_REF_TYPE": "branch"}
+            ),
+            expected,
+        )
+        self.assertEqual(
+            release.plan(
+                self.root,
+                {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF_TYPE": "tag"},
+            ),
+            expected,
         )
 
     def test_downstream_tag_run_defers_to_the_upstream_one(self):
@@ -285,7 +387,10 @@ class PlanTests(GitTestCase):
         self.assertEqual(json.loads(outputs["packages"]), ["qt-tools", "pyqt-tools"])
         self.assertEqual(
             json.loads(outputs["releases"]),
-            [Release("qt-tools", "1.1").to_json(), Release("pyqt-tools", "1.1").to_json()],
+            [
+                Release("qt-tools", "1.1").to_json(),
+                Release("pyqt-tools", "1.1").to_json(),
+            ],
         )
 
     def test_publishing_run_needs_every_tag(self):
@@ -335,13 +440,19 @@ class FakeGitHub:
 
     def contains(self, ancestor, descendant):
         # Commits made through the fake API exist only here, never on main.
-        return ancestor not in self.commits and release.is_ancestor(self.root, ancestor, descendant)
+        return ancestor not in self.commits and release.is_ancestor(
+            self.root, ancestor, descendant
+        )
 
     def contents(self, path, ref):
         if ref in self.commits:
             return self.commits[ref]["files"][path]
         return subprocess.run(
-            ["git", "show", f"{ref}:{path}"], cwd=self.root, check=True, text=True, capture_output=True,
+            ["git", "show", f"{ref}:{path}"],
+            cwd=self.root,
+            check=True,
+            text=True,
+            capture_output=True,
         ).stdout
 
     def graphql(self, payload):
@@ -375,7 +486,9 @@ class FakeGitHub:
             }
         if endpoint.startswith("compare/"):
             head = endpoint.split("...")[1]
-            return {"files": [{"filename": path} for path in self.commits[head]["files"]]}
+            return {
+                "files": [{"filename": path} for path in self.commits[head]["files"]]
+            }
         if endpoint.startswith("pulls?"):
             return self.pulls
         if endpoint.startswith("issues/"):
@@ -402,14 +515,28 @@ class TagTests(GitTestCase):
     def test_tags_downstream_first(self):
         github = FakeGitHub(self.root, {"heads/main": self.head})
         releases = release.tag_releases(self.root, github, self.environ)
-        self.assertEqual([r.package for r in releases], ["qt-applications", "pyqt-plugins", "pyqt-tools"])
-        self.assertEqual(github.created, ["tags/pyqt-tools-v1.1", "tags/pyqt-plugins-v1.1", "tags/qt-applications-v1.1"])
+        self.assertEqual(
+            [r.package for r in releases],
+            ["qt-applications", "pyqt-plugins", "pyqt-tools"],
+        )
+        self.assertEqual(
+            github.created,
+            [
+                "tags/pyqt-tools-v1.1",
+                "tags/pyqt-plugins-v1.1",
+                "tags/qt-applications-v1.1",
+            ],
+        )
         self.assertEqual({github.refs[name] for name in github.created}, {self.head})
 
     def test_rerun_creates_only_missing_tags(self):
-        github = FakeGitHub(self.root, {"heads/main": self.head, "tags/pyqt-tools-v1.1": self.head})
+        github = FakeGitHub(
+            self.root, {"heads/main": self.head, "tags/pyqt-tools-v1.1": self.head}
+        )
         release.tag_releases(self.root, github, self.environ)
-        self.assertEqual(github.created, ["tags/pyqt-plugins-v1.1", "tags/qt-applications-v1.1"])
+        self.assertEqual(
+            github.created, ["tags/pyqt-plugins-v1.1", "tags/qt-applications-v1.1"]
+        )
 
     def test_refuses_stale_main(self):
         github = FakeGitHub(self.root, {"heads/main": "newer"})
@@ -418,16 +545,24 @@ class TagTests(GitTestCase):
         self.assertEqual(github.created, [])
 
     def test_finishes_a_started_batch_after_main_moves(self):
-        github = FakeGitHub(self.root, {"heads/main": "newer", "tags/pyqt-tools-v1.1": self.head})
+        github = FakeGitHub(
+            self.root, {"heads/main": "newer", "tags/pyqt-tools-v1.1": self.head}
+        )
         release.tag_releases(self.root, github, self.environ)
-        self.assertEqual(github.created, ["tags/pyqt-plugins-v1.1", "tags/qt-applications-v1.1"])
+        self.assertEqual(
+            github.created, ["tags/pyqt-plugins-v1.1", "tags/qt-applications-v1.1"]
+        )
 
     def test_refuses_while_an_earlier_batch_is_incomplete(self):
         self.git("tag", "pyqt-tools-v1.1")
         self.write("README", "later\n")
         self.environ["GITHUB_SHA"] = later = self.commit("Later")
-        github = FakeGitHub(self.root, {"heads/main": later, "tags/pyqt-tools-v1.1": self.head})
-        with self.assertRaisesRegex(ReleaseError, f"pyqt-tools-v1.1 at {self.head} still need"):
+        github = FakeGitHub(
+            self.root, {"heads/main": later, "tags/pyqt-tools-v1.1": self.head}
+        )
+        with self.assertRaisesRegex(
+            ReleaseError, f"pyqt-tools-v1.1 at {self.head} still need"
+        ):
             release.tag_releases(self.root, github, self.environ)
         self.assertEqual(github.created, [])
         # Finishing the earlier commit's tags lets later commits tag again.
@@ -436,7 +571,9 @@ class TagTests(GitTestCase):
         self.assertEqual(release.tag_releases(self.root, github, self.environ), [])
 
     def test_never_replaces_a_tag(self):
-        github = FakeGitHub(self.root, {"heads/main": self.head, "tags/pyqt-tools-v1.1": "elsewhere"})
+        github = FakeGitHub(
+            self.root, {"heads/main": self.head, "tags/pyqt-tools-v1.1": "elsewhere"}
+        )
         with self.assertRaisesRegex(ReleaseError, "leaving it unchanged"):
             release.tag_releases(self.root, github, self.environ)
         self.assertEqual(github.created, [])
@@ -455,11 +592,20 @@ class TagTests(GitTestCase):
         self.git("tag", "pyqt-plugins-v1.1", "HEAD~1")
         self.git("tag", "pyqt-tools-v1.1", "HEAD~1")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(release.tag_releases(self.root, FakeGitHub(self.root, {"heads/main": self.head}), self.environ), [])
+            self.assertEqual(
+                release.tag_releases(
+                    self.root,
+                    FakeGitHub(self.root, {"heads/main": self.head}),
+                    self.environ,
+                ),
+                [],
+            )
 
     def test_requires_main(self):
         with self.assertRaisesRegex(ReleaseError, "main run"):
-            release.tag_releases(self.root, FakeGitHub(self.root, {}), {"GITHUB_REF": "refs/heads/other"})
+            release.tag_releases(
+                self.root, FakeGitHub(self.root, {}), {"GITHUB_REF": "refs/heads/other"}
+            )
 
 
 class PostReleaseTests(GitTestCase):
@@ -477,10 +623,19 @@ class PostReleaseTests(GitTestCase):
         branch = "heads/post-release/qt-tools-v1.4+pyqt-tools-v4.0"
         commit = github.commits[github.refs[branch]]
         self.assertEqual(commit["parent"], self.main)
-        self.assertEqual(commit["message"], "Start qt-tools 1.5.dev0 and pyqt-tools 4.1.dev0 development")
         self.assertEqual(
-            {path: release.read_version_text(text, path) for path, text in commit["files"].items()},
-            {release.version_path("qt-tools"): "1.5.dev0", release.version_path("pyqt-tools"): "4.1.dev0"},
+            commit["message"],
+            "Start qt-tools 1.5.dev0 and pyqt-tools 4.1.dev0 development",
+        )
+        self.assertEqual(
+            {
+                path: release.read_version_text(text, path)
+                for path, text in commit["files"].items()
+            },
+            {
+                release.version_path("qt-tools"): "1.5.dev0",
+                release.version_path("pyqt-tools"): "4.1.dev0",
+            },
         )
         [create] = [call for call in github.calls if call[:3] == ("gh", "pr", "create")]
         self.assertIn("enqueue", create)
@@ -511,10 +666,20 @@ class PostReleaseTests(GitTestCase):
         github = FakeGitHub(self.root, {"heads/main": self.main})
         release.post_release(self.root, github, self.releases)
         sha = github.refs["heads/post-release/qt-tools-v1.4+pyqt-tools-v4.0"]
-        github.pulls = [{"state": "open", "head": {"sha": sha}, "labels": [], "number": 5, "html_url": "url"}]
+        github.pulls = [
+            {
+                "state": "open",
+                "head": {"sha": sha},
+                "labels": [],
+                "number": 5,
+                "html_url": "url",
+            }
+        ]
         self.assertEqual(release.post_release(self.root, github, self.releases), "url")
         self.assertEqual(len(github.commits), 1)
-        self.assertIn(("POST", "issues/5/labels", {"labels": ["enqueue"]}), github.calls)
+        self.assertIn(
+            ("POST", "issues/5/labels", {"labels": ["enqueue"]}), github.calls
+        )
 
     def test_refuses_a_closed_pull_request(self):
         github = FakeGitHub(self.root, {"heads/main": self.main})
@@ -540,12 +705,21 @@ class CollectTests(unittest.TestCase):
             release.collect(list(releases), self.artifacts, self.dist)
 
     def test_collect(self):
-        self.wheel("qt-tools", "qt-tools-qt5.15.2", "qt5_tools-5.15.2.1.4-py3-none-any.whl")
-        self.wheel("qt-tools", "qt-tools-qt6.12.1", "qt6_tools-6.12.1.1.4-py3-none-any.whl")
-        self.wheel("pyqt-plugins", "a", "pyqt6_plugins-6.12.1.2.4-cp313-cp313-win_amd64.whl")
+        self.wheel(
+            "qt-tools", "qt-tools-qt5.15.2", "qt5_tools-5.15.2.1.4-py3-none-any.whl"
+        )
+        self.wheel(
+            "qt-tools", "qt-tools-qt6.12.1", "qt6_tools-6.12.1.1.4-py3-none-any.whl"
+        )
+        self.wheel(
+            "pyqt-plugins", "a", "pyqt6_plugins-6.12.1.2.4-cp313-cp313-win_amd64.whl"
+        )
         self.collect(Release("qt-tools", "1.4"), Release("pyqt-plugins", "2.4"))
         self.assertEqual(
-            sorted(path.relative_to(self.dist).as_posix() for path in self.dist.rglob("*.whl")),
+            sorted(
+                path.relative_to(self.dist).as_posix()
+                for path in self.dist.rglob("*.whl")
+            ),
             [
                 "pyqt-plugins/pyqt6_plugins-6.12.1.2.4-cp313-cp313-win_amd64.whl",
                 "qt-tools/qt5_tools-5.15.2.1.4-py3-none-any.whl",
@@ -593,8 +767,10 @@ class GitHubReleaseTests(unittest.TestCase):
 
     def run_releases(self, existing):
         github = FakeGitHub(None, {})
-        with mock.patch.object(release, "find_release", return_value=existing), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(release, "find_release", return_value=existing),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             release.github_releases(github, [self.release], self.dist)
         return [call[1:3] for call in github.calls]
 
@@ -606,7 +782,11 @@ class GitHubReleaseTests(unittest.TestCase):
         self.assertEqual(calls, [("release", "upload"), ("release", "edit")])
 
     def test_complete(self):
-        asset = {"name": self.wheel.name, "size": 5, "digest": release.sha256(self.wheel)}
+        asset = {
+            "name": self.wheel.name,
+            "size": 5,
+            "digest": release.sha256(self.wheel),
+        }
         self.assertEqual(self.run_releases({"draft": False, "assets": [asset]}), [])
 
     def test_different_asset(self):
@@ -633,7 +813,10 @@ class PrepareTests(GitTestCase):
             self.set_version(package, "1.1.dev0")
         self.commit("Start development")
         self.origin = self.root.parent / "origin.git"
-        subprocess.run(["git", "clone", "--quiet", "--bare", str(self.root), str(self.origin)], check=True)
+        subprocess.run(
+            ["git", "clone", "--quiet", "--bare", str(self.root), str(self.origin)],
+            check=True,
+        )
         self.git("remote", "add", "origin", str(self.origin))
         self.git("fetch", "--quiet", "origin")
         self.commands = []
@@ -658,34 +841,60 @@ class PrepareTests(GitTestCase):
     def test_prepare(self):
         # Someone else pushed to main in the meantime.
         other = self.root.parent / "other"
-        subprocess.run(["git", "clone", "--quiet", str(self.origin), str(other)], check=True)
+        subprocess.run(
+            ["git", "clone", "--quiet", str(self.origin), str(other)], check=True
+        )
         (other / "README").write_text("new\n")
         subprocess.run(["git", "add", "README"], cwd=other, check=True)
-        subprocess.run(["git", "commit", "--quiet", "-m", "Other"], cwd=other, check=True)
-        subprocess.run(["git", "push", "--quiet", "origin", "main"], cwd=other, check=True)
+        subprocess.run(
+            ["git", "commit", "--quiet", "-m", "Other"], cwd=other, check=True
+        )
+        subprocess.run(
+            ["git", "push", "--quiet", "origin", "main"], cwd=other, check=True
+        )
 
         url = self.prepare("qt-tools=1.1", "qt-applications=1.1")
         self.assertEqual(url, "https://github.com/altendky/pyqt-tools/pull/2")
         branch = "release/qt-applications-v1.1+qt-tools-v1.1"
         self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), branch)
-        self.assertEqual(self.git("log", "-1", "--format=%s"), "Release qt-applications 1.1 and qt-tools 1.1")
-        self.assertEqual(self.git("rev-parse", "HEAD~1"), self.git("rev-parse", "origin/main"))
+        self.assertEqual(
+            self.git("log", "-1", "--format=%s"),
+            "Release qt-applications 1.1 and qt-tools 1.1",
+        )
+        self.assertEqual(
+            self.git("rev-parse", "HEAD~1"), self.git("rev-parse", "origin/main")
+        )
         self.assertTrue((self.root / "README").exists())
         self.assertEqual(
             self.git("diff", "--name-only", "HEAD~1").splitlines(),
             [release.version_path("qt-applications"), release.version_path("qt-tools")],
         )
         self.assertEqual(release.version_at(self.root, "HEAD", "qt-tools"), "1.1")
-        self.assertEqual(release.version_at(self.root, "HEAD", "pyqt-tools"), "1.1.dev0")
         self.assertEqual(
-            subprocess.run(["git", "rev-parse", branch], cwd=self.origin, check=True, capture_output=True,
-                           text=True).stdout.strip(),
+            release.version_at(self.root, "HEAD", "pyqt-tools"), "1.1.dev0"
+        )
+        self.assertEqual(
+            subprocess.run(
+                ["git", "rev-parse", branch],
+                cwd=self.origin,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip(),
             self.git("rev-parse", "HEAD"),
         )
         [create] = [command for command in self.commands if command[0] == "gh"]
         self.assertEqual(create[create.index("--label") + 1], "enqueue")
-        self.assertIn(("git", "commit", "--gpg-sign", "--message", "Release qt-applications 1.1 and qt-tools 1.1"),
-                      self.commands)
+        self.assertIn(
+            (
+                "git",
+                "commit",
+                "--gpg-sign",
+                "--message",
+                "Release qt-applications 1.1 and qt-tools 1.1",
+            ),
+            self.commands,
+        )
 
     def assert_refused(self, pattern, *specs):
         head = self.git("rev-parse", "HEAD")
@@ -694,7 +903,9 @@ class PrepareTests(GitTestCase):
         self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), "main")
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
         self.assertEqual(self.git("status", "--porcelain"), "")
-        self.assertFalse(any(command[:2] == ("git", "push") for command in self.commands))
+        self.assertFalse(
+            any(command[:2] == ("git", "push") for command in self.commands)
+        )
 
     def test_arguments(self):
         self.assert_refused("Expected <package>=<version>", "qt-tools")
@@ -711,8 +922,15 @@ class PrepareTests(GitTestCase):
         self.assert_refused("not newer than qt-tools-v1.2", "qt-tools=1.2")
 
     def test_existing_remote_branch(self):
-        subprocess.run(["git", "branch", "release/qt-applications-v1.1", "main"], cwd=self.origin, check=True)
-        self.assert_refused("release/qt-applications-v1.1 or a release tag already exists", "qt-applications=1.1")
+        subprocess.run(
+            ["git", "branch", "release/qt-applications-v1.1", "main"],
+            cwd=self.origin,
+            check=True,
+        )
+        self.assert_refused(
+            "release/qt-applications-v1.1 or a release tag already exists",
+            "qt-applications=1.1",
+        )
 
     def test_release_order(self):
         self.write("packages/qt-tools/setup.py", "# changed\n")
@@ -724,7 +942,9 @@ class PrepareTests(GitTestCase):
         self.set_version("pyqt-plugins", "1.1")
         self.commit("Set by hand")
         self.git("push", "--quiet", "origin", "main")
-        self.assert_refused("pyqt-plugins is already at the untagged release 1.1", "qt-tools=1.1")
+        self.assert_refused(
+            "pyqt-plugins is already at the untagged release 1.1", "qt-tools=1.1"
+        )
 
     def test_requires_main(self):
         self.git("switch", "--quiet", "--create", "other")

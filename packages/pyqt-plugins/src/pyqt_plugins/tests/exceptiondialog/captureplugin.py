@@ -5,4 +5,4 @@ import importlib
 import pathlib
 
 package = pathlib.Path(__file__).resolve().parents[2].name
-importlib.import_module(package + '.tests.exceptiondialog').install()
+importlib.import_module(package + ".tests.exceptiondialog").install()

@@ -10,8 +10,8 @@ import traceback
 
 from . import import_it
 
-QtCore = import_it('PyQt', 'QtCore')
-QtWidgets = import_it('PyQt', 'QtWidgets')
+QtCore = import_it("PyQt", "QtCore")
+QtWidgets = import_it("PyQt", "QtWidgets")
 
 
 def install():
@@ -19,7 +19,7 @@ def install():
 
 
 def show(exc_type, exc_value, exc_traceback):
-    message = ''.join(
+    message = "".join(
         traceback.format_exception(exc_type, exc_value, exc_traceback),
     )
     # Designer on Windows has no stderr, so sys.stderr is None.
@@ -28,7 +28,7 @@ def show(exc_type, exc_value, exc_traceback):
 
     dialog(
         parent=None,
-        title='Exception',
+        title="Exception",
         message=message,
         icon=QtWidgets.QMessageBox.Icon.Critical,
     )
@@ -53,19 +53,23 @@ class FittedTextBrowser(QtWidgets.QTextBrowser):
             QtWidgets.QStyle.PixelMetric.PM_ScrollBarExtent,
         )
 
-        width = sum((
-            document_size.width(),
-            self.contentsMargins().left(),
-            self.contentsMargins().right(),
-            scrollbar_width,
-        ))
+        width = sum(
+            (
+                document_size.width(),
+                self.contentsMargins().left(),
+                self.contentsMargins().right(),
+                scrollbar_width,
+            )
+        )
 
-        height = sum((
-            document_size.height(),
-            self.contentsMargins().top(),
-            self.contentsMargins().bottom(),
-            scrollbar_width,
-        ))
+        height = sum(
+            (
+                document_size.height(),
+                self.contentsMargins().top(),
+                self.contentsMargins().bottom(),
+                scrollbar_width,
+            )
+        )
 
         return QtCore.QSize(int(width), int(height))
 
@@ -78,7 +82,7 @@ class DialogUi:
         self.copy = QtWidgets.QPushButton(parent)
         self.buttons = QtWidgets.QDialogButtonBox(parent)
 
-        self.copy.setText('Copy To Clipboard')
+        self.copy.setText("Copy To Clipboard")
 
         self.layout.addWidget(self.icon, 0, 0)
         self.layout.addWidget(self.message, 0, 1, 1, 2)
@@ -120,9 +124,7 @@ class Dialog(QtWidgets.QDialog):
         self.setMaximumWidth(int(geometry.width() * 0.7))
 
     def copy(self):
-        QtWidgets.QApplication.clipboard().setText(
-            self.ui.message.toPlainText() + '\n'
-        )
+        QtWidgets.QApplication.clipboard().setText(self.ui.message.toPlainText() + "\n")
 
     def set_text(self, text):
         self.ui.message.setPlainText(text)
@@ -148,16 +150,18 @@ class Dialog(QtWidgets.QDialog):
         self.ui.icon.setPixmap(QtWidgets.QMessageBox.standardIcon(icon))
 
     def exec(self):
-        QtCore.QTimer.singleShot(10, functools.partial(
+        QtCore.QTimer.singleShot(
+            10,
+            functools.partial(
                 self.setMaximumSize,
                 self.cached_maximum_size,
-        ))
+            ),
+        )
 
         return super().exec()
 
 
-def dialog(parent, message, title=None, icon=None,
-           rich_text=False, cancellable=False):
+def dialog(parent, message, title=None, icon=None, rich_text=False, cancellable=False):
     box = Dialog(parent=parent, cancellable=cancellable)
 
     if rich_text:
@@ -172,10 +176,12 @@ def dialog(parent, message, title=None, icon=None,
         parent_title = QtWidgets.QApplication.instance().applicationName()
 
         if len(parent_title) > 0:
-            title = ' - '.join((
-                parent_title,
-                title,
-            ))
+            title = " - ".join(
+                (
+                    parent_title,
+                    title,
+                )
+            )
 
         box.setWindowTitle(title)
 

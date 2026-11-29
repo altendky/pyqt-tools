@@ -1,4 +1,3 @@
 import sys
 
-
-sys.stderr.write('another stderr test from {}\n'.format(__file__))
+sys.stderr.write(f"another stderr test from {__file__}\n")

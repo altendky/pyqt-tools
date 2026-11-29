@@ -8,4 +8,4 @@ import importlib
 import pathlib
 
 package = pathlib.Path(__file__).resolve().parent.parent.name
-importlib.import_module(package + '.exceptiondialog').install()
+importlib.import_module(package + ".exceptiondialog").install()
