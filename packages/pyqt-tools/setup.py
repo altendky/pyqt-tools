@@ -1,7 +1,7 @@
 import os
+import runpy
 
 import setuptools
-import versioneer
 
 
 class InvalidVersionError(Exception):
@@ -24,7 +24,7 @@ qt_version = pad_version(os.environ.setdefault('QT_VERSION', '6.1.0'))
 pyqt_major_version = pyqt_version.partition('.')[0]
 
 
-pyqt_tools_wrapper_version = versioneer.get_versions()['version']
+pyqt_tools_wrapper_version = runpy.run_path('src/pyqt_tools/_version.py')['__version__']
 pyqt_tools_version = '{}.{}'.format(pyqt_version, pyqt_tools_wrapper_version)
 
 
@@ -35,6 +35,14 @@ pyqt_plugins_version_format = '>={pyqt}.{wrapper[0]}, <{pyqt}.{wrapper[1]}'
 pyqt_plugins_version_specifier = pyqt_plugins_version_format.format(
     pyqt=pyqt_version,
     wrapper=pyqt_plugins_wrapper_range,
+)
+
+qt_tools_wrapper_range = ['1.2', '2']
+
+qt_tools_version_format = '>={qt}.{wrapper[0]}, <{qt}.{wrapper[1]}'
+qt_tools_version_specifier = qt_tools_version_format.format(
+    qt=qt_version,
+    wrapper=qt_tools_wrapper_range,
 )
 
 
@@ -92,12 +100,20 @@ setuptools.setup(
     install_requires=[
         'click',
         'pyqt{}=={}'.format(pyqt_major_version, pyqt_version),
-        'pyqt{}-plugins{}'.format(
-            pyqt_major_version,
-            pyqt_plugins_version_specifier,
-        ),
         'python-dotenv',
+        'qt{}-tools{}'.format(
+            pyqt_major_version,
+            qt_tools_version_specifier,
+        ),
     ],
+    extras_require={
+        'plugins': [
+            'pyqt{}-plugins{}'.format(
+                pyqt_major_version,
+                pyqt_plugins_version_specifier,
+            ),
+        ],
+    },
     entry_points={
         'console_scripts': [
             'pyqt{major}-tools = pyqt{major}_tools.entrypoints:main'.format(major=pyqt_major_version),

@@ -23,10 +23,13 @@ separately, for both Qt 5 and Qt 6.
      - The PyQt Designer and QML plugins
    * - `packages/pyqt-tools`_
      - pyqt5-tools, pyqt6-tools
-     - Wrappers for Designer and QML tools with the PyQt plugins enabled
+     - Wrappers for Designer and QML tools, with the PyQt plugins enabled by
+       the optional ``plugins`` extra
 
-Each package depends on the one listed above it.  Most users want pyqt5-tools
-or pyqt6-tools; see `packages/pyqt-tools`_ for installation and usage.
+Each package depends on the one listed above it, except that pyqt-tools
+depends on pyqt-plugins only through its ``plugins`` extra.  Most users want
+pyqt5-tools or pyqt6-tools; see `packages/pyqt-tools`_ for installation and
+usage.
 
 These packages were previously developed in the separate qt-applications,
 qt-tools, and pyqt-plugins repositories, whose full histories were merged in
@@ -37,7 +40,12 @@ paths, for example ``git log -- packages/qt-tools/setup.py setup.py``.
 Licensing differs between packages; see the ``COPYING`` file in each package
 directory.
 
+Releases are made through pull requests opened with ``mise run release``, for
+example ``mise run release qt-tools=1.4``.  CI then tags, publishes, and opens a
+pull request for the next development versions.  See `docs/release.md`_.
+
 .. _`packages/qt-applications`: packages/qt-applications
 .. _`packages/qt-tools`: packages/qt-tools
 .. _`packages/pyqt-plugins`: packages/pyqt-plugins
 .. _`packages/pyqt-tools`: packages/pyqt-tools
+.. _`docs/release.md`: docs/release.md
