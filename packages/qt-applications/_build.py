@@ -92,6 +92,7 @@ class Destinations:
 
 
 bits = int(platform.architecture()[0][0:2])
+machine = platform.machine()
 
 # platform_names = {
 #     32: 'win32',
@@ -719,6 +720,7 @@ class Configuration:
     qt_path = attr.ib()
     qt_architecture = attr.ib()
     qt_compiler = attr.ib()
+    qt_host = attr.ib()
     platform = attr.ib()
     architecture = attr.ib()
     build_path = attr.ib()
@@ -731,7 +733,18 @@ class Configuration:
         qt_version = environment["QT_VERSION"]
         qt_version_ints = tuple(int(s) for s in qt_version.split("."))
 
-        if platform == "linux":
+        qt_host = {
+            "linux": "linux",
+            "win32": "windows",
+            "darwin": "mac",
+        }[platform]
+
+        # Qt publishes its Linux Arm64 builds, from Qt 6.7, as a separate host.
+        if platform == "linux" and machine == "aarch64":
+            qt_host = "linux_arm64"
+            qt_compiler = "gcc_arm64"
+            qt_architecture = "linux_gcc_arm64"
+        elif platform == "linux":
             qt_compiler = "gcc_64"
             qt_architecture = "gcc_64"
             if qt_version_ints >= (6, 7):
@@ -761,6 +774,7 @@ class Configuration:
             qt_path=build_path / "qt",
             qt_architecture=qt_architecture,
             qt_compiler=qt_compiler,
+            qt_host=qt_host,
             platform=platform,
             architecture=qt_architecture,
             build_path=build_path,
@@ -1223,11 +1237,7 @@ def install_qt(configuration):
             "install-qt",
             "--outputdir",
             configuration.qt_path.resolve(),
-            {
-                "linux": "linux",
-                "win32": "windows",
-                "darwin": "mac",
-            }[configuration.platform],
+            configuration.qt_host,
             "desktop",
             configuration.qt_version,
             configuration.architecture,
