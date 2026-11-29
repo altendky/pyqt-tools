@@ -1,31 +1,29 @@
 import os
 import pathlib
 import subprocess
-import sys
 import sysconfig
 
 import pytest
 
+fspath = getattr(os, "fspath", str)
 
-fspath = getattr(os, 'fspath', str)
-
-scripts_path = pathlib.Path(sysconfig.get_path('scripts'))
+scripts_path = pathlib.Path(sysconfig.get_path("scripts"))
 
 
 # TODO: CAMPid 0970432108721340872130742130870874321
-import importlib
-import importlib.metadata
+import importlib  # noqa: E402
+import importlib.metadata  # noqa: E402
 
-major = int(importlib.metadata.version(__name__.partition('.')[0]).partition(".")[0])
+major = int(importlib.metadata.version(__name__.partition(".")[0]).partition(".")[0])
 
 
 def import_it(*segments):
 
     m = {
-        "pyqt_tools": "pyqt{major}_tools".format(major=major),
-        "pyqt_plugins": "pyqt{major}_plugins".format(major=major),
-        "qt_tools": "qt{major}_tools".format(major=major),
-        "qt_applications": "qt{major}_applications".format(major=major),
+        "pyqt_tools": f"pyqt{major}_tools",
+        "pyqt_plugins": f"pyqt{major}_plugins",
+        "qt_tools": f"qt{major}_tools",
+        "qt_applications": f"qt{major}_applications",
     }
 
     majored = [m[segments[0]], *segments[1:]]
@@ -41,11 +39,11 @@ def test_designer():
     with pytest.raises(subprocess.TimeoutExpired):
         subprocess.run(
             [
-                fspath(scripts_path.joinpath('qt{}-tools'.format(major))),
-                'designer',
+                fspath(scripts_path.joinpath(f"qt{major}-tools")),
+                "designer",
             ],
             check=True,
-            env={**environment, 'QT_DEBUG_PLUGINS': '1'},
+            env={**environment, "QT_DEBUG_PLUGINS": "1"},
             timeout=10,
         )
 
@@ -56,13 +54,14 @@ def test_qmlscene():
     with pytest.raises(subprocess.TimeoutExpired):
         subprocess.run(
             [
-                fspath(scripts_path.joinpath('qt{}-tools'.format(major))),
-                'qmlscene',
+                fspath(scripts_path.joinpath(f"qt{major}-tools")),
+                "qmlscene",
             ],
             check=True,
-            env={**environment, 'QT_DEBUG_PLUGINS': '1'},
+            env={**environment, "QT_DEBUG_PLUGINS": "1"},
             timeout=10,
         )
+
 
 # TODO: hangs on GHA
 # def test_language():

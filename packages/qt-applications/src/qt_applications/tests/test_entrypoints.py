@@ -1,20 +1,20 @@
 import importlib
+import importlib.metadata
 import os
 import subprocess
 import sys
 import sysconfig
 
-import importlib.metadata
 import pytest
 
 major = int(importlib.metadata.version(__name__.partition(".")[0]).partition(".")[0])
 
 
 m = {
-    "pyqt_tools": "pyqt{major}_tools".format(major=major),
-    "pyqt_plugins": "pyqt{major}_plugins".format(major=major),
-    "qt_tools": "qt{major}_tools".format(major=major),
-    "qt_applications": "qt{major}_applications".format(major=major),
+    "pyqt_tools": f"pyqt{major}_tools",
+    "pyqt_plugins": f"pyqt{major}_plugins",
+    "qt_tools": f"qt{major}_tools",
+    "qt_applications": f"qt{major}_applications",
 }
 
 
@@ -26,64 +26,61 @@ def import_it(*segments):
 qt_applications = import_it("qt_applications")
 
 
-fspath = getattr(os, 'fspath', str)
+fspath = getattr(os, "fspath", str)
 
 
 def add_to_env_var_path_list(environment, name, before, after):
-    return {
-        name: os.pathsep.join((
-            *before,
-            environment.get(name, ''),
-            *after
-        ))
-    }
+    return {name: os.pathsep.join((*before, environment.get(name, ""), *after))}
 
 
 def create_environment(reference):
     environment = dict(reference)
 
-    if sys.platform in ['linux', 'darwin']:
-        if sys.platform == 'linux':
-            variable = 'LD_LIBRARY_PATH'
+    if sys.platform in ["linux", "darwin"]:
+        if sys.platform == "linux":
+            variable = "LD_LIBRARY_PATH"
         else:
-            variable = 'DYLD_LIBRARY_PATH'
-        environment.update(add_to_env_var_path_list(
-            environment=environment,
-            name=variable,
-            before=[''],
-            after=[sysconfig.get_config_var('LIBDIR')],
-        ))
-    if sys.platform == 'win32':
-        environment.update(add_to_env_var_path_list(
-            environment=environment,
-            name='PATH',
-            before=[''],
-            after=[sysconfig.get_path('scripts')],
-        ))
+            variable = "DYLD_LIBRARY_PATH"
+        environment.update(
+            add_to_env_var_path_list(
+                environment=environment,
+                name=variable,
+                before=[""],
+                after=[sysconfig.get_config_var("LIBDIR")],
+            )
+        )
+    if sys.platform == "win32":
+        environment.update(
+            add_to_env_var_path_list(
+                environment=environment,
+                name="PATH",
+                before=[""],
+                after=[sysconfig.get_path("scripts")],
+            )
+        )
 
     return environment
 
 
 def test_designer():
-    path = fspath(qt_applications._application_path('designer'))
-    if path.endswith('.app'):
+    path = fspath(qt_applications._application_path("designer"))
+    if path.endswith(".app"):
         cmd = ["open", path]
 
         subprocess.run(
             cmd,
             check=True,
-            env={**create_environment(os.environ), 'QT_DEBUG_PLUGINS': '1'},
+            env={**create_environment(os.environ), "QT_DEBUG_PLUGINS": "1"},
             timeout=10,
         )
     else:
         cmd = [path]
 
         with pytest.raises(subprocess.TimeoutExpired):
-
             subprocess.run(
                 cmd,
                 check=True,
-                env={**create_environment(os.environ), 'QT_DEBUG_PLUGINS': '1'},
+                env={**create_environment(os.environ), "QT_DEBUG_PLUGINS": "1"},
                 timeout=10,
             )
 
@@ -92,12 +89,13 @@ def test_qmlscene():
     with pytest.raises(subprocess.TimeoutExpired):
         subprocess.run(
             [
-                fspath(qt_applications._application_path('qmlscene')),
+                fspath(qt_applications._application_path("qmlscene")),
             ],
             check=True,
-            env={**create_environment(os.environ), 'QT_DEBUG_PLUGINS': '1'},
+            env={**create_environment(os.environ), "QT_DEBUG_PLUGINS": "1"},
             timeout=10,
         )
+
 
 # TODO: hangs on GHA
 # def test_language():

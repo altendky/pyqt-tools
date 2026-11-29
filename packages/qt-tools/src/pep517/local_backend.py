@@ -3,15 +3,12 @@ import pathlib
 
 import setuptools.build_meta
 
-
 build_wheel = setuptools.build_meta.build_wheel
 build_sdist = setuptools.build_meta.build_sdist
 prepare_metadata_for_build_wheel = (
     setuptools.build_meta.prepare_metadata_for_build_wheel
 )
-get_requires_for_build_sdist = (
-    setuptools.build_meta.get_requires_for_build_sdist
-)
+get_requires_for_build_sdist = setuptools.build_meta.get_requires_for_build_sdist
 
 
 class InvalidVersionError(Exception):
@@ -19,37 +16,36 @@ class InvalidVersionError(Exception):
 
 
 def pad_version(v, segment_count=3):
-    split = v.split('.')
+    split = v.split(".")
 
     if len(split) > segment_count:
-        raise InvalidVersionError('{} has more than three segments'.format(v))
+        raise InvalidVersionError(f"{v} has more than three segments")
 
-    return '.'.join(split + ['0'] * (segment_count - len(split)))
+    return ".".join(split + ["0"] * (segment_count - len(split)))
 
 
 # TODO: CAMPid 98743987416764218762139847764318798
 # TODO: really doesn't seem quite proper here and probably should come
-qt_version = pad_version(os.environ.setdefault('QT_VERSION', '6.1.0'))
-qt_major_version = qt_version.partition('.')[0]
+qt_version = pad_version(os.environ.setdefault("QT_VERSION", "6.1.0"))
+qt_major_version = qt_version.partition(".")[0]
 
 # Inclusive of the lower bound and exclusive of the upper
-qt_applications_wrapper_range = ['2.2', '3']
+qt_applications_wrapper_range = ["2.2", "3"]
 
-qt_applications_version_format = '>={qt}.{wrapper[0]}, <{qt}.{wrapper[1]}'
+qt_applications_version_format = ">={qt}.{wrapper[0]}, <{qt}.{wrapper[1]}"
 qt_applications_version_specifier = qt_applications_version_format.format(
     qt=qt_version,
     wrapper=qt_applications_wrapper_range,
 )
 
 
-qt_applications_requirement = 'qt{}-applications{}'.format(
-    qt_major_version,
-    qt_applications_version_specifier,
+qt_applications_requirement = (
+    f"qt{qt_major_version}-applications{qt_applications_version_specifier}"
 )
 
 requirements = {
-    'attrs': '',
-    'wheel': '',
+    "attrs": "",
+    "wheel": "",
 }
 
 
@@ -58,10 +54,7 @@ def to_list(*dicts):
     for d in dicts:
         merged.update(d)
 
-    return [
-        package + more
-        for package, more in merged.items()
-    ]
+    return [package + more for package, more in merged.items()]
 
 
 def get_requires_for_build_wheel(config_settings=None):
@@ -69,4 +62,4 @@ def get_requires_for_build_wheel(config_settings=None):
 
 
 def create_script_function_name(path: pathlib.Path):
-    return path.stem.replace('-', '_')
+    return path.stem.replace("-", "_")

@@ -1,0 +1,15 @@
+line-length = 88
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# faulthandler is enabled before the remaining imports so that it covers them.
+"packages/*/_build.py" = ["E402"]
+
+[lint.isort]
+# Local modules that the setup.py files import from the package directory and
+# the PEP 517 backend path.
+known-first-party = ["_build", "local_backend"]

@@ -28,7 +28,6 @@ import pathlib
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 from urllib.parse import quote, urlencode
 
@@ -45,7 +44,9 @@ EXTRA_SOURCES = {
     "pyqt-tools": (".github/ci-config.json",),
 }
 NUMBER = r"(?:0|[1-9][0-9]*)"
-VERSION = re.compile(rf"(?P<release>{NUMBER}(?:\.{NUMBER})*)(?:\.dev(?P<dev>{NUMBER}))?")
+VERSION = re.compile(
+    rf"(?P<release>{NUMBER}(?:\.{NUMBER})*)(?:\.dev(?P<dev>{NUMBER}))?"
+)
 VERSION_LINE = re.compile(r'^__version__ = "([^"\n]*)"$', re.MULTILINE)
 
 
@@ -60,7 +61,9 @@ def parse_version(value):
     """Return a sort key for a package version such as 2.4 or 2.5.dev0."""
     match = VERSION.fullmatch(value) if isinstance(value, str) else None
     if match is None:
-        raise ReleaseError(f"Invalid version {value!r}; expected X.Y or X.Y.devN without leading zeros")
+        raise ReleaseError(
+            f"Invalid version {value!r}; expected X.Y or X.Y.devN without leading zeros"
+        )
     release = [int(part) for part in match["release"].split(".")]
     while len(release) > 1 and release[-1] == 0:
         release.pop()
@@ -74,7 +77,9 @@ def is_final(version):
 
 def final_version(value):
     if not is_final(value):
-        raise ReleaseError(f"Release versions must be final, such as 2.4, not {value!r}")
+        raise ReleaseError(
+            f"Release versions must be final, such as 2.4, not {value!r}"
+        )
     return value
 
 
@@ -92,7 +97,9 @@ def version_path(package):
 def read_version_text(text, label):
     found = VERSION_LINE.findall(text)
     if len(found) != 1:
-        raise ReleaseError(f"{label}: expected one __version__ line, found {len(found)}")
+        raise ReleaseError(
+            f"{label}: expected one __version__ line, found {len(found)}"
+        )
     parse_version(found[0])
     return found[0]
 
@@ -112,7 +119,7 @@ def parse_tag(tag):
     for package in PACKAGES:
         prefix = f"{package}-v"
         if tag.startswith(prefix):
-            version = tag[len(prefix):]
+            version = tag[len(prefix) :]
             try:
                 if is_final(version):
                     return package, version
@@ -146,9 +153,13 @@ def releases_from_environment(environ):
     try:
         items = json.loads(environ.get("RELEASES", ""))
     except json.JSONDecodeError as error:
-        raise ReleaseError("RELEASES must be the JSON list from the release plan") from error
+        raise ReleaseError(
+            "RELEASES must be the JSON list from the release plan"
+        ) from error
     releases = [Release.from_json(item) for item in items]
-    if not releases or [r.package for r in releases] != [p for p in PACKAGES if p in {r.package for r in releases}]:
+    if not releases or [r.package for r in releases] != [
+        p for p in PACKAGES if p in {r.package for r in releases}
+    ]:
         raise ReleaseError("RELEASES must list distinct packages in dependency order")
     return releases
 
@@ -158,11 +169,16 @@ def releases_from_environment(environ):
 
 def git(root, *args, check=True):
     result = subprocess.run(
-        ["git", *args], cwd=root, text=True, capture_output=True,
+        ["git", *args],
+        cwd=root,
+        text=True,
+        capture_output=True,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
     if check and result.returncode:
-        raise ReleaseError(f"git {' '.join(args)} failed: {result.stderr.strip() or result.stdout.strip()}")
+        raise ReleaseError(
+            f"git {' '.join(args)} failed: {result.stderr.strip() or result.stdout.strip()}"
+        )
     return result
 
 
@@ -173,7 +189,10 @@ def git_output(root, *args):
 def local_tags(root):
     """Map each tag name to the commit it identifies."""
     output = git_output(
-        root, "for-each-ref", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags",
+        root,
+        "for-each-ref",
+        "--format=%(refname:strip=2) %(objectname) %(*objectname)",
+        "refs/tags",
     )
     tags = {}
     for line in output.splitlines():
@@ -185,7 +204,9 @@ def local_tags(root):
 def is_ancestor(root, ancestor, descendant):
     result = git(root, "merge-base", "--is-ancestor", ancestor, descendant, check=False)
     if result.returncode not in (0, 1):
-        raise ReleaseError(f"Cannot compare {ancestor} with {descendant}: {result.stderr.strip()}")
+        raise ReleaseError(
+            f"Cannot compare {ancestor} with {descendant}: {result.stderr.strip()}"
+        )
     return result.returncode == 0
 
 
@@ -199,7 +220,11 @@ def version_at(root, commit, package):
 
 def latest_release_tag(tags, package):
     """The highest final release tag of a package, ignoring other tag forms."""
-    found = [(parse_version(parsed[1]), tag) for tag in tags if (parsed := parse_tag(tag)) and parsed[0] == package]
+    found = [
+        (parse_version(parsed[1]), tag)
+        for tag in tags
+        if (parsed := parse_tag(tag)) and parsed[0] == package
+    ]
     return max(found)[1] if found else None
 
 
@@ -208,17 +233,25 @@ def last_release(root, tags, package, head):
     found = [
         (parse_version(parsed[1]), tag)
         for tag, sha in tags.items()
-        if (parsed := parse_tag(tag)) and parsed[0] == package and is_ancestor(root, sha, head)
+        if (parsed := parse_tag(tag))
+        and parsed[0] == package
+        and is_ancestor(root, sha, head)
     ]
     return max(found)[1] if found else None
 
 
 def changed_since(root, package, base, head):
     """Whether a package's sources differ between two commits, ignoring its version."""
-    paths = [f"packages/{package}", *EXTRA_SOURCES.get(package, ()), f":(exclude){version_path(package)}"]
+    paths = [
+        f"packages/{package}",
+        *EXTRA_SOURCES.get(package, ()),
+        f":(exclude){version_path(package)}",
+    ]
     result = git(root, "diff", "--quiet", base, head, "--", *paths, check=False)
     if result.returncode not in (0, 1):
-        raise ReleaseError(f"Cannot compare {package} between {base} and {head}: {result.stderr.strip()}")
+        raise ReleaseError(
+            f"Cannot compare {package} between {base} and {head}: {result.stderr.strip()}"
+        )
     return result.returncode == 1
 
 
@@ -238,9 +271,13 @@ def check_release_order(root, tags, head, releasing):
                 continue
             last = last_release(root, tags, upstream, head)
             if last is None:
-                problems.append(f"{package} needs {upstream}, which has no release tag; release {upstream} too")
+                problems.append(
+                    f"{package} needs {upstream}, which has no release tag; release {upstream} too"
+                )
             elif changed_since(root, upstream, tags[last], head):
-                problems.append(f"{package} needs {upstream}, which changed since {last}; release {upstream} too")
+                problems.append(
+                    f"{package} needs {upstream}, which changed since {last}; release {upstream} too"
+                )
     if problems:
         raise ReleaseError("Release order (#140):\n  " + "\n  ".join(problems))
 
@@ -261,7 +298,9 @@ def pending_releases(root, tags, head, *, verbose=True):
         target = tags.get(release.tag)
         if target is not None and target != head:
             if verbose:
-                print(f"{release.tag} was already released at {target}; not releasing it again")
+                print(
+                    f"{release.tag} was already released at {target}; not releasing it again"
+                )
             continue
         releases.append(release)
     return releases
@@ -279,10 +318,16 @@ class GitHub:
 
     def gh(self, *args, input_text=None):
         result = subprocess.run(
-            ["gh", *args], cwd=self.root, input=input_text, text=True, capture_output=True,
+            ["gh", *args],
+            cwd=self.root,
+            input=input_text,
+            text=True,
+            capture_output=True,
         )
         if result.returncode:
-            raise ReleaseError(f"gh {args[0]} {args[1]} failed: {result.stderr.strip() or result.stdout.strip()}")
+            raise ReleaseError(
+                f"gh {args[0]} {args[1]} failed: {result.stderr.strip() or result.stdout.strip()}"
+            )
         return result.stdout
 
     def api(self, endpoint, *, method="GET", data=None, missing_ok=False):
@@ -290,8 +335,11 @@ class GitHub:
         if data is not None:
             args += ["--input", "-"]
         result = subprocess.run(
-            args, cwd=self.root, input=None if data is None else json.dumps(data),
-            text=True, capture_output=True,
+            args,
+            cwd=self.root,
+            input=None if data is None else json.dumps(data),
+            text=True,
+            capture_output=True,
         )
         if result.returncode:
             if missing_ok and "(HTTP 404)" in result.stderr:
@@ -300,9 +348,13 @@ class GitHub:
         return json.loads(result.stdout) if result.stdout.strip() else None
 
     def graphql(self, payload):
-        response = json.loads(self.gh("api", "graphql", "--input", "-", input_text=json.dumps(payload)))
+        response = json.loads(
+            self.gh("api", "graphql", "--input", "-", input_text=json.dumps(payload))
+        )
         if response.get("errors"):
-            raise ReleaseError(f"GitHub GraphQL errors: {json.dumps(response['errors'])}")
+            raise ReleaseError(
+                f"GitHub GraphQL errors: {json.dumps(response['errors'])}"
+            )
         return response["data"]
 
     def ref(self, name):
@@ -321,7 +373,9 @@ class GitHub:
 
     def create_ref(self, name, sha):
         try:
-            self.api("git/refs", method="POST", data={"ref": f"refs/{name}", "sha": sha})
+            self.api(
+                "git/refs", method="POST", data={"ref": f"refs/{name}", "sha": sha}
+            )
         except ReleaseError:
             # Another run may have created this exact ref, or the response was
             # lost.  Never accept or replace a ref at another commit.
@@ -329,7 +383,11 @@ class GitHub:
                 raise
 
     def fast_forward(self, name, sha):
-        self.api(f"git/refs/{quote(name, safe='/')}", method="PATCH", data={"sha": sha, "force": False})
+        self.api(
+            f"git/refs/{quote(name, safe='/')}",
+            method="PATCH",
+            data={"sha": sha, "force": False},
+        )
 
     def contains(self, ancestor, descendant):
         status = self.api(f"compare/{ancestor}...{descendant}")["status"]
@@ -369,7 +427,10 @@ def plan(root, environ):
     released publishes all of them, and tag-release creates its tag last.
     """
     outputs = {"build": "true", "publish": "false", "packages": "[]", "releases": "[]"}
-    if environ.get("GITHUB_EVENT_NAME") != "push" or environ.get("GITHUB_REF_TYPE") != "tag":
+    if (
+        environ.get("GITHUB_EVENT_NAME") != "push"
+        or environ.get("GITHUB_REF_TYPE") != "tag"
+    ):
         return outputs
     tag = environ.get("GITHUB_REF_NAME", "")
     parsed = parse_tag(tag)
@@ -419,7 +480,9 @@ def tag_releases(root, github, environ):
     remote = {r.tag: github.ref(f"tags/{r.tag}") for r in releases}
     for release in releases:
         if remote[release.tag] not in (None, sha):
-            raise ReleaseError(f"{release.tag} already identifies {remote[release.tag]}; leaving it unchanged")
+            raise ReleaseError(
+                f"{release.tag} already identifies {remote[release.tag]}; leaving it unchanged"
+            )
     # Once one of these tags exists, the rest belong at the same commit even
     # if main has moved on, or the tags already made would never publish.
     started = any(remote[r.tag] == sha for r in releases)
@@ -432,7 +495,9 @@ def tag_releases(root, github, environ):
             print(f"{release.tag} already identifies {sha}")
             continue
         if not started and github.ref("heads/main") != sha:
-            raise ReleaseError("This run is no longer for the current main; refusing to tag a stale commit")
+            raise ReleaseError(
+                "This run is no longer for the current main; refusing to tag a stale commit"
+            )
         github.create_ref(f"tags/{release.tag}", sha)
         started = True
         print(f"Created {release.tag} at {sha}")
@@ -444,7 +509,9 @@ def check_earlier_batches(root, tags, sha):
 
     Tagging here would publish part of that commit's release from this one.
     """
-    for commit in sorted({target for tag, target in tags.items() if parse_tag(tag) and target != sha}):
+    for commit in sorted(
+        {target for tag, target in tags.items() if parse_tag(tag) and target != sha}
+    ):
         if not is_ancestor(root, commit, sha):
             continue
         try:
@@ -476,7 +543,9 @@ def check_wheel(package, version, path):
     name, wheel_version = parts[:2]
     if name not in wheel_names(package):
         raise ReleaseError(f"{path.name} is not a {package} wheel")
-    if not re.fullmatch(rf"[0-9]+\.[0-9]+\.[0-9]+\.{re.escape(version)}", wheel_version):
+    if not re.fullmatch(
+        rf"[0-9]+\.[0-9]+\.[0-9]+\.{re.escape(version)}", wheel_version
+    ):
         raise ReleaseError(f"{path.name} does not have version <Qt version>.{version}")
     return name.replace("_", "-"), wheel_version
 
@@ -487,7 +556,10 @@ def collect(releases, artifacts, dist):
         found = {}
         for path in sorted((artifacts / release.package).rglob("*.whl")):
             check_wheel(release.package, release.version, path)
-            if path.name in found and found[path.name].read_bytes() != path.read_bytes():
+            if (
+                path.name in found
+                and found[path.name].read_bytes() != path.read_bytes()
+            ):
                 raise ReleaseError(f"Different wheels share the name {path.name}")
             found[path.name] = path
         if not found:
@@ -500,9 +572,14 @@ def collect(releases, artifacts, dist):
 
 
 def release_notes(release, wheels):
-    published = sorted({check_wheel(release.package, release.version, wheel) for wheel in wheels})
+    published = sorted(
+        {check_wheel(release.package, release.version, wheel) for wheel in wheels}
+    )
     lines = [f"{release.package} {release.version}, published to PyPI as:", ""]
-    lines += [f"- [{name} {version}](https://pypi.org/project/{name}/{version}/)" for name, version in published]
+    lines += [
+        f"- [{name} {version}](https://pypi.org/project/{name}/{version}/)"
+        for name, version in published
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -532,8 +609,17 @@ def github_releases(github, releases, dist):
                 notes = pathlib.Path(directory) / "notes.md"
                 notes.write_text(release_notes(release, wheels), encoding="utf-8")
                 github.gh(
-                    "release", "create", release.tag, "--repo", github.repository, "--verify-tag",
-                    "--title", release.tag, "--notes-file", str(notes), *map(str, wheels),
+                    "release",
+                    "create",
+                    release.tag,
+                    "--repo",
+                    github.repository,
+                    "--verify-tag",
+                    "--title",
+                    release.tag,
+                    "--notes-file",
+                    str(notes),
+                    *map(str, wheels),
                 )
             print(f"Created the {release.tag} release")
             continue
@@ -543,12 +629,31 @@ def github_releases(github, releases, dist):
             asset = assets.get(wheel.name)
             if asset is None:
                 missing.append(wheel)
-            elif asset.get("digest") not in (None, sha256(wheel)) or asset.get("size") != wheel.stat().st_size:
-                raise ReleaseError(f"The {release.tag} release has a different {wheel.name}; leaving it unchanged")
+            elif (
+                asset.get("digest") not in (None, sha256(wheel))
+                or asset.get("size") != wheel.stat().st_size
+            ):
+                raise ReleaseError(
+                    f"The {release.tag} release has a different {wheel.name}; leaving it unchanged"
+                )
         if missing:
-            github.gh("release", "upload", release.tag, "--repo", github.repository, *map(str, missing))
+            github.gh(
+                "release",
+                "upload",
+                release.tag,
+                "--repo",
+                github.repository,
+                *map(str, missing),
+            )
         if existing.get("draft"):
-            github.gh("release", "edit", release.tag, "--repo", github.repository, "--draft=false")
+            github.gh(
+                "release",
+                "edit",
+                release.tag,
+                "--repo",
+                github.repository,
+                "--draft=false",
+            )
         print(f"The {release.tag} release is complete")
 
 
@@ -556,9 +661,14 @@ def github_releases(github, releases, dist):
 
 
 def pr_templates(root):
-    paths = [root / name for name in (
-        "pull_request_template.md", ".github/pull_request_template.md", "docs/pull_request_template.md",
-    )]
+    paths = [
+        root / name
+        for name in (
+            "pull_request_template.md",
+            ".github/pull_request_template.md",
+            "docs/pull_request_template.md",
+        )
+    ]
     template_directory = root / ".github/PULL_REQUEST_TEMPLATE"
     if template_directory.is_dir():
         paths.extend(template_directory.iterdir())
@@ -606,21 +716,35 @@ def post_release(root, github, releases):
 
 def create_commit(github, branch, base, message, changes):
     """Commit through the API so that GitHub signs the commit."""
-    data = github.graphql({
-        "query": (
-            "mutation($input: CreateCommitOnBranchInput!) "
-            "{ createCommitOnBranch(input: $input) { commit { oid } } }"
-        ),
-        "variables": {"input": {
-            "branch": {"repositoryNameWithOwner": github.repository, "branchName": branch},
-            "expectedHeadOid": base,
-            "message": {"headline": message},
-            "fileChanges": {"additions": [
-                {"path": path, "contents": base64.b64encode(text.encode("utf-8")).decode("ascii")}
-                for path, text in sorted(changes.items())
-            ]},
-        }},
-    })
+    data = github.graphql(
+        {
+            "query": (
+                "mutation($input: CreateCommitOnBranchInput!) "
+                "{ createCommitOnBranch(input: $input) { commit { oid } } }"
+            ),
+            "variables": {
+                "input": {
+                    "branch": {
+                        "repositoryNameWithOwner": github.repository,
+                        "branchName": branch,
+                    },
+                    "expectedHeadOid": base,
+                    "message": {"headline": message},
+                    "fileChanges": {
+                        "additions": [
+                            {
+                                "path": path,
+                                "contents": base64.b64encode(
+                                    text.encode("utf-8")
+                                ).decode("ascii"),
+                            }
+                            for path, text in sorted(changes.items())
+                        ]
+                    },
+                }
+            },
+        }
+    )
     return data["createCommitOnBranch"]["commit"]["oid"]
 
 
@@ -633,27 +757,41 @@ def verify_commit(github, sha, main, message, changes):
         or not commit.get("verification", {}).get("verified")
         or not github.contains(parents[0], main)
     ):
-        raise ReleaseError(f"The post-release branch at {sha} is not the expected signed commit; leaving it unchanged")
+        raise ReleaseError(
+            f"The post-release branch at {sha} is not the expected signed commit; leaving it unchanged"
+        )
     files = github.api(f"compare/{parents[0]}...{sha}").get("files", [])
     if {item["filename"] for item in files} != changes.keys() or any(
         github.contents(path, sha) != text for path, text in changes.items()
     ):
-        raise ReleaseError(f"The post-release branch at {sha} has unexpected changes; leaving it unchanged")
+        raise ReleaseError(
+            f"The post-release branch at {sha} has unexpected changes; leaving it unchanged"
+        )
 
 
 def ensure_pull_request(github, branch, sha, message, releases):
     owner = github.repository.split("/")[0]
-    query = urlencode({"state": "all", "head": f"{owner}:{branch}", "base": "main", "per_page": 100})
+    query = urlencode(
+        {"state": "all", "head": f"{owner}:{branch}", "base": "main", "per_page": 100}
+    )
     pulls = github.api(f"pulls?{query}")
     for pull in pulls:
         if pull["state"] == "open":
             if pull["head"]["sha"] != sha:
-                raise ReleaseError(f"{pull['html_url']} has other commits; leaving it unchanged")
+                raise ReleaseError(
+                    f"{pull['html_url']} has other commits; leaving it unchanged"
+                )
             if not any(label["name"] == "enqueue" for label in pull.get("labels", [])):
-                github.api(f"issues/{pull['number']}/labels", method="POST", data={"labels": ["enqueue"]})
+                github.api(
+                    f"issues/{pull['number']}/labels",
+                    method="POST",
+                    data={"labels": ["enqueue"]},
+                )
             return pull["html_url"]
     if pulls:
-        raise ReleaseError(f"The post-release PR was closed; leaving it unchanged: {pulls[0]['html_url']}")
+        raise ReleaseError(
+            f"The post-release PR was closed; leaving it unchanged: {pulls[0]['html_url']}"
+        )
     body = (
         f"{message} after releasing {', '.join(r.tag for r in releases)}.\n\n"
         "Opened by the release workflow; see docs/release.md.\n"
@@ -662,9 +800,20 @@ def ensure_pull_request(github, branch, sha, message, releases):
         path = pathlib.Path(directory) / "body.md"
         path.write_text(body, encoding="utf-8")
         return github.gh(
-            "pr", "create", "--repo", github.repository, "--base", "main", "--head", branch,
-            "--title", f"Post-release: {message[0].lower()}{message[1:]}",
-            "--body-file", str(path), "--label", "enqueue",
+            "pr",
+            "create",
+            "--repo",
+            github.repository,
+            "--base",
+            "main",
+            "--head",
+            branch,
+            "--title",
+            f"Post-release: {message[0].lower()}{message[1:]}",
+            "--body-file",
+            str(path),
+            "--label",
+            "enqueue",
         ).strip()
 
 
@@ -673,7 +822,10 @@ def ensure_pull_request(github, branch, sha, message, releases):
 
 def run(root, *command):
     result = subprocess.run(
-        command, cwd=root, text=True, stdout=subprocess.PIPE,
+        command,
+        cwd=root,
+        text=True,
+        stdout=subprocess.PIPE,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
     if result.returncode:
@@ -686,7 +838,9 @@ def parse_requests(specs):
     for spec in specs:
         package, separator, version = spec.partition("=")
         if not separator or package not in PACKAGES:
-            raise ReleaseError(f"Expected <package>=<version> with a package from {', '.join(PACKAGES)}: {spec!r}")
+            raise ReleaseError(
+                f"Expected <package>=<version> with a package from {', '.join(PACKAGES)}: {spec!r}"
+            )
         if package in requests:
             raise ReleaseError(f"{package} is listed twice")
         requests[package] = final_version(version)
@@ -698,7 +852,10 @@ def parse_requests(specs):
 def prepare(root, specs, *, body_file=None, runner=run):
     """Open a signed release PR for the requested package versions."""
     requests = parse_requests(specs)
-    if pathlib.Path(runner(root, "git", "rev-parse", "--show-toplevel")).resolve() != root.resolve():
+    if (
+        pathlib.Path(runner(root, "git", "rev-parse", "--show-toplevel")).resolve()
+        != root.resolve()
+    ):
         raise ReleaseError("Run this from the pyqt-tools repository")
     if runner(root, "git", "symbolic-ref", "--short", "HEAD") != "main":
         raise ReleaseError("Check out main first")
@@ -706,7 +863,9 @@ def prepare(root, specs, *, body_file=None, runner=run):
         raise ReleaseError("The working tree has changes")
     origin = runner(root, "git", "remote", "get-url", "origin").removesuffix(".git")
     if origin not in (
-        f"git@github.com:{REPOSITORY}", f"https://github.com/{REPOSITORY}", f"ssh://git@github.com/{REPOSITORY}",
+        f"git@github.com:{REPOSITORY}",
+        f"https://github.com/{REPOSITORY}",
+        f"ssh://git@github.com/{REPOSITORY}",
     ):
         raise ReleaseError(f"origin must be {REPOSITORY}")
     if body_file is not None:
@@ -728,14 +887,24 @@ def prepare(root, specs, *, body_file=None, runner=run):
             version = requests[package]
             latest = latest_release_tag(tags, package)
             if parse_version(version) <= parse_version(current):
-                raise ReleaseError(f"{package}: {version} is not newer than the current {current}")
-            if latest is not None and parse_version(version) <= parse_version(parse_tag(latest)[1]):
+                raise ReleaseError(
+                    f"{package}: {version} is not newer than the current {current}"
+                )
+            if latest is not None and parse_version(version) <= parse_version(
+                parse_tag(latest)[1]
+            ):
                 raise ReleaseError(f"{package}: {version} is not newer than {latest}")
         elif is_final(current) and tag_name(package, current) not in tags:
-            raise ReleaseError(f"{package} is already at the untagged release {current}; include or fix it")
+            raise ReleaseError(
+                f"{package} is already at the untagged release {current}; include or fix it"
+            )
     releases = [Release(package, version) for package, version in requests.items()]
     branch = "release/" + "+".join(r.tag for r in releases)
-    refs = [f"refs/heads/{branch}", f"refs/remotes/origin/{branch}", *(f"refs/tags/{r.tag}" for r in releases)]
+    refs = [
+        f"refs/heads/{branch}",
+        f"refs/remotes/origin/{branch}",
+        *(f"refs/tags/{r.tag}" for r in releases),
+    ]
     if runner(root, "git", "for-each-ref", "--format=%(refname)", *refs):
         raise ReleaseError(f"{branch} or a release tag already exists locally")
     remote_refs = [f"refs/heads/{branch}", *(f"refs/tags/{r.tag}" for r in releases)]
@@ -748,7 +917,12 @@ def prepare(root, specs, *, body_file=None, runner=run):
     for release in releases:
         path = version_path(release.package)
         file = root / path
-        file.write_text(replace_version_text(file.read_text(encoding="utf-8"), release.version, path), encoding="utf-8")
+        file.write_text(
+            replace_version_text(
+                file.read_text(encoding="utf-8"), release.version, path
+            ),
+            encoding="utf-8",
+        )
         paths.append(path)
     runner(root, "git", "add", "--", *paths)
     runner(root, "git", "commit", "--gpg-sign", "--message", title)
@@ -769,8 +943,22 @@ def prepare(root, specs, *, body_file=None, runner=run):
 
 def create_pull_request(root, runner, branch, title, body_file):
     return runner(
-        root, "gh", "pr", "create", "--repo", REPOSITORY, "--base", "main", "--head", branch,
-        "--title", title, "--body-file", str(body_file), "--label", "enqueue",
+        root,
+        "gh",
+        "pr",
+        "create",
+        "--repo",
+        REPOSITORY,
+        "--base",
+        "main",
+        "--head",
+        branch,
+        "--title",
+        title,
+        "--body-file",
+        str(body_file),
+        "--label",
+        "enqueue",
     )
 
 
@@ -778,7 +966,9 @@ def create_pull_request(root, runner, branch, title, body_file):
 
 
 def main(argv=None, environ=os.environ):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     preparation = commands.add_parser("prepare", help="open a release PR")
     preparation.add_argument("versions", nargs="+", metavar="PACKAGE=VERSION")
@@ -802,9 +992,17 @@ def main(argv=None, environ=os.environ):
         elif args.command == "collect":
             collect(releases_from_environment(environ), args.artifacts, args.dist)
         elif args.command == "github-release":
-            github_releases(GitHub(environ.get("GITHUB_REPOSITORY"), ROOT), releases_from_environment(environ), args.dist)
+            github_releases(
+                GitHub(environ.get("GITHUB_REPOSITORY"), ROOT),
+                releases_from_environment(environ),
+                args.dist,
+            )
         elif args.command == "post-release":
-            url = post_release(ROOT, GitHub(environ.get("GITHUB_REPOSITORY"), ROOT), releases_from_environment(environ))
+            url = post_release(
+                ROOT,
+                GitHub(environ.get("GITHUB_REPOSITORY"), ROOT),
+                releases_from_environment(environ),
+            )
             if url:
                 print(url)
     except ReleaseError as error:
