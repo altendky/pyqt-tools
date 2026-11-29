@@ -66,7 +66,9 @@ def elf_requirements(path):
                 continue
             for _, auxiliaries in section.iter_versions():
                 for auxiliary in auxiliaries:
-                    match = re.fullmatch(r"GLIBC_(\d+)\.(\d+)(?:\.\d+)?", auxiliary.name)
+                    match = re.fullmatch(
+                        r"GLIBC_(\d+)\.(\d+)(?:\.\d+)?", auxiliary.name
+                    )
                     if match is not None:
                         glibc.append((int(match[1]), int(match[2])))
         return elf_architectures[elf["e_machine"]], max([minimum_glibc, *glibc])
@@ -112,7 +114,9 @@ def platform_tag(root):
         return f"manylinux_{major}_{minor}_{architecture}"
 
     if macho:
-        architectures = single({architectures for architectures, _ in macho}, "architecture set")
+        architectures = single(
+            {architectures for architectures, _ in macho}, "architecture set"
+        )
         if architectures == {"x86_64", "arm64"}:
             architecture = "universal2"
         else:
@@ -140,7 +144,16 @@ def main(wheel):
 
     print(f"{wheel.name}: {tag}")
     subprocess.run(
-        [sys.executable, "-m", "wheel", "tags", "--remove", "--platform-tag", tag, wheel],
+        [
+            sys.executable,
+            "-m",
+            "wheel",
+            "tags",
+            "--remove",
+            "--platform-tag",
+            tag,
+            wheel,
+        ],
         check=True,
     )
 

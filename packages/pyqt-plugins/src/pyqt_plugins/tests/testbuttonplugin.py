@@ -8,10 +8,7 @@ major = None
 def import_it(*segments):
     global major
 
-    if major is None:
-        options = [5, 6]
-    else:
-        options = [major]
+    options = [5, 6] if major is None else [major]
 
     error = None
     for major in options:
@@ -21,11 +18,11 @@ def import_it(*segments):
         #       env var be set, etc.
         try:
             m = {
-                "pyqt_tools": "pyqt{major}_tools".format(major=major),
-                "pyqt_plugins": "pyqt{major}_plugins".format(major=major),
-                "qt_tools": "qt{major}_tools".format(major=major),
-                "qt_applications": "qt{major}_applications".format(major=major),
-                "PyQt": "PyQt{major}".format(major=major),
+                "pyqt_tools": f"pyqt{major}_tools",
+                "pyqt_plugins": f"pyqt{major}_plugins",
+                "qt_tools": f"qt{major}_tools",
+                "qt_applications": f"qt{major}_applications",
+                "PyQt": f"PyQt{major}",
             }
 
             majored = [m[segments[0]], *segments[1:]]
@@ -69,19 +66,19 @@ class TestButtonPlugin(QtDesigner.QPyDesignerCustomWidgetPlugin):
         return pyqt_plugins.tests.testbutton.TestButton.__name__
 
     def group(self):
-        return 'pyqt{}-tools'.format(major)
+        return f"pyqt{major}-tools"
 
     def icon(self):
         return QtGui.QIcon()
 
     def toolTip(self):
-        return 'pyqt{}-tools Test Button Tool Tip'.format(major)
+        return f"pyqt{major}-tools Test Button Tool Tip"
 
     def whatsThis(self):
-        return 'pyqt{}-tools Test Button What\'s this'.format(major)
+        return f"pyqt{major}-tools Test Button What's this"
 
     def isContainer(self):
         return False
 
     def includeFile(self):
-        return 'pyqt{}_plugins.tests.testbutton'.format(major)
+        return f"pyqt{major}_plugins.tests.testbutton"
