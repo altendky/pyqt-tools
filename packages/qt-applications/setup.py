@@ -1,4 +1,3 @@
-import itertools
 import os
 import pathlib
 import runpy
@@ -7,13 +6,14 @@ import sys
 here = pathlib.Path(__file__).parent
 
 
-fspath = getattr(os, 'fspath', str)
+fspath = getattr(os, "fspath", str)
 
 
 sys.path.insert(0, fspath(here))
 # TODO: yuck, put the _build command in a separate project and
 #       _build-requires it?
 import _build  # noqa: E402
+
 sys.path.pop(0)
 
 import setuptools  # noqa: E402
@@ -31,6 +31,7 @@ class InvalidVersionError(Exception):
 if wheel is None:
     BdistWheel = None
 else:
+
     class BdistWheel(wheel.bdist_wheel.bdist_wheel):
         def finalize_options(self):
             super().finalize_options()
@@ -39,35 +40,37 @@ else:
 
         def get_tag(self):
             python, abi, plat = super().get_tag()
-            python = 'py3'
-            abi = 'none'
+            python = "py3"
+            abi = "none"
             # CI retags Linux and macOS wheels with the platform tag their
             # binaries need, using .github/scripts/platform_tag.py.
             return python, abi, plat
 
 
 def pad_version(v, segment_count=3):
-    split = v.split('.')
+    split = v.split(".")
 
     if len(split) > segment_count:
-        raise InvalidVersionError('{} has more than three segments'.format(v))
+        raise InvalidVersionError(f"{v} has more than three segments")
 
-    return '.'.join(split + ['0'] * (segment_count - len(split)))
+    return ".".join(split + ["0"] * (segment_count - len(split)))
 
 
 # TODO: really doesn't seem quite proper here and probably should come
 #       in some other way?
-qt_version = pad_version(os.environ.setdefault('QT_VERSION', '6.1.0'))
-qt_major_version = qt_version.partition('.')[0]
+qt_version = pad_version(os.environ.setdefault("QT_VERSION", "6.1.0"))
+qt_major_version = qt_version.partition(".")[0]
 
-qt_applications_wrapper_version = runpy.run_path('src/qt_applications/_version.py')['__version__']
-qt_applications_version = '{}.{}'.format(qt_version, qt_applications_wrapper_version)
+qt_applications_wrapper_version = runpy.run_path("src/qt_applications/_version.py")[
+    "__version__"
+]
+qt_applications_version = f"{qt_version}.{qt_applications_wrapper_version}"
 
 
-with open('README.rst') as f:
+with open("README.rst") as f:
     readme = f.read()
 
-if qt_major_version == '5':
+if qt_major_version == "5":
     replacements = [
         ["qt6", "qt5"],
         ["Qt6", "Qt5"],
@@ -86,41 +89,44 @@ class Dist(setuptools.Distribution):
         return True
 
 
-distribution_name = "qt{}-applications".format(qt_major_version)
-import_name = distribution_name.replace('-', '_')
+distribution_name = f"qt{qt_major_version}-applications"
+import_name = distribution_name.replace("-", "_")
 
 
 setuptools.setup(
     name=distribution_name,
     description="The collection of Qt tools easily installable in Python",
     long_description=readme,
-    long_description_content_type='text/x-rst',
-    url='https://github.com/altendky/pyqt-tools',
+    long_description_content_type="text/x-rst",
+    url="https://github.com/altendky/pyqt-tools",
     author="Kyle Altendorf",
-    author_email='sda@fstab.net',
-    license='LGPLv3',
+    author_email="sda@fstab.net",
+    license="LGPLv3",
     classifiers=[
         # complete classifier list: https://pypi.org/pypi?%3Aaction=list_classifiers
-        'Development Status :: 4 - Beta',
-        'Environment :: Win32 (MS Windows)',
-        'Intended Audience :: Developers',
+        "Development Status :: 4 - Beta",
+        "Environment :: Win32 (MS Windows)",
+        "Intended Audience :: Developers",
         "License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)",
-        'Operating System :: POSIX :: Linux',
-        'Operating System :: MacOS :: MacOS X',
-        'Operating System :: Microsoft :: Windows',
-        'Programming Language :: Python :: 3',
-        'Programming Language :: Python :: 3.11',
-        'Programming Language :: Python :: 3.12',
-        'Programming Language :: Python :: 3.13',
-        'Programming Language :: Python :: 3.14',
-        'Programming Language :: Python :: 3.15',
-        'Topic :: Software Development',
-        'Topic :: Utilities',
+        "Operating System :: POSIX :: Linux",
+        "Operating System :: MacOS :: MacOS X",
+        "Operating System :: Microsoft :: Windows",
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
+        "Topic :: Software Development",
+        "Topic :: Utilities",
     ],
-    cmdclass={'bdist_wheel': BdistWheel, 'build_py': _build.BuildPy},
+    cmdclass={"bdist_wheel": BdistWheel, "build_py": _build.BuildPy},
     distclass=Dist,
-    packages=[package.replace('qt_applications', import_name) for package in setuptools.find_packages('src')],
-    package_dir={import_name: 'src/qt_applications'},
+    packages=[
+        package.replace("qt_applications", import_name)
+        for package in setuptools.find_packages("src")
+    ],
+    package_dir={import_name: "src/qt_applications"},
     version=qt_applications_version,
     include_package_data=True,
     python_requires=">=3.11",

@@ -1,4 +1,5 @@
 import faulthandler
+
 faulthandler.enable()
 
 import inspect
@@ -13,7 +14,6 @@ import sys
 import sysconfig
 import tarfile
 import tempfile
-import textwrap
 import traceback
 import typing
 
@@ -24,8 +24,7 @@ import requests
 import setuptools.command.build_py
 import tenacity
 
-
-fspath = getattr(os, 'fspath', str)
+fspath = getattr(os, "fspath", str)
 
 
 class BuildPy(setuptools.command.build_py.build_py):
@@ -34,12 +33,10 @@ class BuildPy(setuptools.command.build_py.build_py):
 
         try:
             [package_name] = (
-                package
-                for package in self.distribution.packages
-                if '.' not in package
+                package for package in self.distribution.packages if "." not in package
             )
 
-            build_command = self.distribution.command_obj['build']
+            build_command = self.distribution.command_obj["build"]
 
             cwd = pathlib.Path.cwd()
             lib_path = cwd / build_command.build_lib
@@ -73,14 +70,14 @@ class Destinations:
 
     @classmethod
     def build(cls, package_path):
-        qt = package_path / 'Qt'
-        qt_bin = qt / 'bin'
-        qt_plugins = qt_bin / 'plugins'
-        qt_platforms = qt_plugins / 'platforms'
+        qt = package_path / "Qt"
+        qt_bin = qt / "bin"
+        qt_plugins = qt_bin / "plugins"
+        qt_platforms = qt_plugins / "platforms"
 
         return cls(
             package=package_path,
-            examples=package_path / 'examples',
+            examples=package_path / "examples",
             qt=qt,
             qt_bin=qt_bin,
             qt_plugins=qt_plugins,
@@ -100,19 +97,19 @@ class Destinations:
 bits = int(platform.architecture()[0][0:2])
 
 
-T = typing.TypeVar('T')
+T = typing.TypeVar("T")
 
 
 @attr.s(frozen=True)
 class FileCopyAction:
     source = attr.ib()
-    destination = attr.ib() # including file name, relative
+    destination = attr.ib()  # including file name, relative
 
     @classmethod
     def from_path(
-            cls: typing.Type[T],
-            source: pathlib.Path,
-            root: pathlib.Path,
+        cls: type[T],
+        source: pathlib.Path,
+        root: pathlib.Path,
     ) -> T:
         action = cls(
             source=source,
@@ -123,17 +120,17 @@ class FileCopyAction:
 
     @classmethod
     def from_tree_path(
-            cls: typing.Type[T],
-            source: pathlib.Path,
-            root: pathlib.Path,
-            filter: typing.Callable[[pathlib.Path], bool] = lambda path: True,
-    ) -> typing.Set[T]:
+        cls: type[T],
+        source: pathlib.Path,
+        root: pathlib.Path,
+        filter: typing.Callable[[pathlib.Path], bool] = lambda path: True,
+    ) -> set[T]:
         actions = {
             cls(
                 source=source,
                 destination=source.relative_to(root),
             )
-            for source in source.rglob('*')
+            for source in source.rglob("*")
             if filter(source)
             if source.is_file()
         }
@@ -156,12 +153,12 @@ class FileCopyAction:
 
 
 def create_script_function_name(path: pathlib.Path):
-    return path.stem.replace('-', '_')
+    return path.stem.replace("-", "_")
 
 
 def linuxdeployqt_substitute_list_source(
-        target,
-) -> typing.List[pathlib.Path]:
+    target,
+) -> list[pathlib.Path]:
     paths = [
         dependency.path
         for dependency in lddwrap.list_dependencies(
@@ -174,9 +171,9 @@ def linuxdeployqt_substitute_list_source(
 
 
 def linux_executable_copy_actions(
-        source_path: pathlib.Path,
-        reference_path: pathlib.Path,
-) -> typing.Set[FileCopyAction]:
+    source_path: pathlib.Path,
+    reference_path: pathlib.Path,
+) -> set[FileCopyAction]:
     actions = {
         FileCopyAction.from_path(
             source=source_path,
@@ -200,10 +197,10 @@ def linux_executable_copy_actions(
 
 
 def win32_executable_copy_actions(
-        source_path: pathlib.Path,
-        reference_path: pathlib.Path,
-        windeployqt: pathlib.Path,
-) -> typing.Set[FileCopyAction]:
+    source_path: pathlib.Path,
+    reference_path: pathlib.Path,
+    windeployqt: pathlib.Path,
+) -> set[FileCopyAction]:
     actions = {
         FileCopyAction.from_path(
             source=source_path,
@@ -228,11 +225,11 @@ def win32_executable_copy_actions(
 
 
 def darwin_executable_copy_actions(
-        source_path: pathlib.Path,
-        reference_path: pathlib.Path,
-        # TODO: shouldn't need this once using a real lib to identify dependencies
-        lib_path: pathlib.Path,
-) -> typing.Set[FileCopyAction]:
+    source_path: pathlib.Path,
+    reference_path: pathlib.Path,
+    # TODO: shouldn't need this once using a real lib to identify dependencies
+    lib_path: pathlib.Path,
+) -> set[FileCopyAction]:
     actions = {
         FileCopyAction.from_path(
             source=source_path,
@@ -259,47 +256,47 @@ class QtPaths:
 
     @classmethod
     def build(
-            cls,
-            base,
-            version,
-            compiler,
-            platform_,
-            major,
+        cls,
+        base,
+        version,
+        compiler,
+        platform_,
+        major,
     ):
-        if sys.platform == 'darwin' and major == '6':
-            compiler_path = base / version / 'macos'
+        if sys.platform == "darwin" and major == "6":
+            compiler_path = base / version / "macos"
         else:
             compiler_path = base / version / compiler
-        bin_path = compiler_path / 'bin'
-        lib_path = compiler_path / 'lib'
-        translation_path = compiler_path / 'translations'
+        bin_path = compiler_path / "bin"
+        lib_path = compiler_path / "lib"
+        translation_path = compiler_path / "translations"
 
-        windeployqt = bin_path / 'windeployqt.exe'
+        windeployqt = bin_path / "windeployqt.exe"
 
         # TODO: CAMPid 05470781340806731460631
-        qmake_suffix = ''
+        qmake_suffix = ""
         extras = {}
-        if platform_ == 'win32':
-            qmake_suffix = '.exe'
-            extras['windeployqt'] = windeployqt
-        elif platform_ == 'darwin':
-            extras['lib_path'] = lib_path
+        if platform_ == "win32":
+            qmake_suffix = ".exe"
+            extras["windeployqt"] = windeployqt
+        elif platform_ == "darwin":
+            extras["lib_path"] = lib_path
 
         return cls(
             compiler=compiler_path,
             bin=bin_path,
             lib=lib_path,
             translation=translation_path,
-            qmake=(bin_path / 'qmake').with_suffix(qmake_suffix),
+            qmake=(bin_path / "qmake").with_suffix(qmake_suffix),
             windeployqt=windeployqt,
-            platform_plugins=compiler_path / 'plugins' / 'platforms',
+            platform_plugins=compiler_path / "plugins" / "platforms",
         )
 
 
 def identify_preferred_newlines(f):
     if isinstance(f.newlines, str):
         return f.newlines
-    return '\n'
+    return "\n"
 
 
 # TODO: CAMPid 974597249731467124675t40136706803641679349342342
@@ -314,30 +311,28 @@ def callers_line_info():
     there = caller.f_back
     info = inspect.getframeinfo(there)
 
-    return 'File "{}", line {}, in {}'.format(
-        info.filename,
-        info.lineno,
-        info.function,
-    )
+    return f'File "{info.filename}", line {info.lineno}, in {info.function}'
 
 
 # TODO: CAMPid 079079043724533410718467080456813604134316946765431341384014
 def report_and_check_call(command, *args, cwd=None, shell=False, **kwargs):
     command = [fspath(c) for c in command]
 
-    print('\nCalling:')
-    print('    Caller: {}'.format(callers_line_info()))
-    print('    CWD: {}'.format(repr(cwd)))
-    print('    As passed: {}'.format(repr(command)))
-    print('    Full: {}'.format(
-        ' '.join(shlex.quote(fspath(x)) for x in command),
-    ))
+    print("\nCalling:")
+    print(f"    Caller: {callers_line_info()}")
+    print(f"    CWD: {cwd!r}")
+    print(f"    As passed: {command!r}")
+    print(
+        "    Full: {}".format(
+            " ".join(shlex.quote(fspath(x)) for x in command),
+        )
+    )
 
     if shell:
-        print('    {}'.format(repr(command)))
+        print(f"    {command!r}")
     else:
         for arg in command:
-            print('    {}'.format(repr(arg)))
+            print(f"    {arg!r}")
 
     sys.stdout.flush()
     if cwd is not None:
@@ -363,51 +358,48 @@ class Configuration:
     @classmethod
     def build(cls, environment, build_path, package_path):
         platform = sys.platform
-        qt_version = environment['QT_VERSION']
-        qt_version_ints = tuple(int(s) for s in qt_version.split('.'))
+        qt_version = environment["QT_VERSION"]
+        qt_version_ints = tuple(int(s) for s in qt_version.split("."))
 
-        if platform == 'linux':
-            qt_compiler = 'gcc_64'
-            qt_architecture = 'gcc_64'
+        if platform == "linux":
+            qt_compiler = "gcc_64"
+            qt_architecture = "gcc_64"
             if qt_version_ints >= (6, 7):
-                qt_architecture = f'linux_{qt_architecture}'
-        elif platform == 'darwin':
-            qt_compiler = 'clang_64'
-            qt_architecture = 'clang_64'
-        elif platform == 'win32':
+                qt_architecture = f"linux_{qt_architecture}"
+        elif platform == "darwin":
+            qt_compiler = "clang_64"
+            qt_architecture = "clang_64"
+        elif platform == "win32":
             # TODO: change the actual storage
 
             if qt_version_ints >= (6, 8):
-                year = '2022'
+                year = "2022"
             elif qt_version_ints >= (5, 15):
-                year = '2019'
+                year = "2019"
             else:
-                year = '2017'
+                year = "2017"
 
-            qt_compiler = 'msvc{year}'.format(year=year)
-            qt_architecture = 'win{bits}_msvc{year}'.format(
-                year=year,
-                bits=bits,
-            )
+            qt_compiler = f"msvc{year}"
+            qt_architecture = f"win{bits}_msvc{year}"
 
             if bits == 64:
-                qt_compiler += '_64'
-                qt_architecture += '_64'
+                qt_compiler += "_64"
+                qt_architecture += "_64"
 
-        pyqt_version = environment['PYQT_VERSION']
+        pyqt_version = environment["PYQT_VERSION"]
 
         return cls(
             qt_version=qt_version,
-            qt_path=build_path / 'qt',
+            qt_path=build_path / "qt",
             qt_architecture=qt_architecture,
             qt_compiler=qt_compiler,
             pyqt_version=pyqt_version,
-            pyqt_major=pyqt_version.partition('.')[0],
-            pyqt_source_path=build_path / 'pyqt',
+            pyqt_major=pyqt_version.partition(".")[0],
+            pyqt_source_path=build_path / "pyqt",
             platform=platform,
             architecture=qt_architecture,
             build_path=build_path,
-            download_path=build_path / 'downloads',
+            download_path=build_path / "downloads",
             package_path=package_path,
         )
 
@@ -422,21 +414,15 @@ class Configuration:
 
 
 # https://repl.it/@altendky/requests-stream-download-to-file-2
-default_chunk_size = 2 ** 24
+default_chunk_size = 2**24
 
 
 def download_base(
-        file,
-        method,
-        url,
-        *args,
-        chunk_size=default_chunk_size,
-        resume=True,
-        **kwargs
+    file, method, url, *args, chunk_size=default_chunk_size, resume=True, **kwargs
 ):
     if resume:
-        headers = kwargs.get('headers', {})
-        headers.setdefault('Range', 'bytes={}-'.format(file.tell()))
+        headers = kwargs.get("headers", {})
+        headers.setdefault("Range", f"bytes={file.tell()}-")
 
     response = requests.request(
         method,
@@ -455,7 +441,7 @@ def get_down(file, url, *args, **kwargs):
     return download_base(
         *args,
         file=file,
-        method='GET',
+        method="GET",
         url=url,
         **kwargs,
     )
@@ -463,27 +449,23 @@ def get_down(file, url, *args, **kwargs):
 
 def save_sdist(project, version, directory):
     project_url = hyperlink.URL(
-        scheme='https',
-        host='pypi.org',
-        path=('pypi', project, version, 'json'),
+        scheme="https",
+        host="pypi.org",
+        path=("pypi", project, version, "json"),
     )
     response = requests.get(project_url)
     response.raise_for_status()
 
-    urls = response.json()['urls']
+    urls = response.json()["urls"]
 
-    [record] = (
-        url
-        for url in urls
-        if url.get('packagetype') == 'sdist'
-    )
+    [record] = (url for url in urls if url.get("packagetype") == "sdist")
 
-    url = hyperlink.URL.from_text(record['url'])
+    url = hyperlink.URL.from_text(record["url"])
 
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / url.path[-1]
 
-    with path.open('wb') as file:
+    with path.open("wb") as file:
         get_down(file=file, url=url)
 
     return path
@@ -497,12 +479,12 @@ class LinuxPlugin:
 
     @classmethod
     def from_name(
-            cls: typing.Type[T],
-            name: str,
-            reference_path: pathlib.Path,
-            plugin_path: pathlib.Path,
+        cls: type[T],
+        name: str,
+        reference_path: pathlib.Path,
+        plugin_path: pathlib.Path,
     ) -> T:
-        file_name = 'libq{}.so'.format(name)
+        file_name = f"libq{name}.so"
         path = plugin_path / file_name
 
         copy_actions = linux_executable_copy_actions(
@@ -525,13 +507,13 @@ class Win32Plugin:
 
     @classmethod
     def from_name(
-            cls: typing.Type[T],
-            name: str,
-            reference_path: pathlib.Path,
-            plugin_path: pathlib.Path,
-            windeployqt: pathlib.Path,
+        cls: type[T],
+        name: str,
+        reference_path: pathlib.Path,
+        plugin_path: pathlib.Path,
+        windeployqt: pathlib.Path,
     ) -> T:
-        file_name = 'q{}.dll'.format(name)
+        file_name = f"q{name}.dll"
         path = plugin_path / file_name
 
         copy_actions = win32_executable_copy_actions(
@@ -555,13 +537,13 @@ class DarwinPlugin:
 
     @classmethod
     def from_name(
-            cls: typing.Type[T],
-            name: str,
-            reference_path: pathlib.Path,
-            plugin_path: pathlib.Path,
-            lib_path: pathlib.Path,
+        cls: type[T],
+        name: str,
+        reference_path: pathlib.Path,
+        plugin_path: pathlib.Path,
+        lib_path: pathlib.Path,
     ) -> T:
-        file_name = 'libq{}.dylib'.format(name)
+        file_name = f"libq{name}.dylib"
         path = plugin_path / file_name
 
         copy_actions = darwin_executable_copy_actions(
@@ -578,14 +560,14 @@ class DarwinPlugin:
 
 
 def main(package_path, build_base_path):
-    print('before ---!!!', file=sys.stderr)
+    print("before ---!!!", file=sys.stderr)
     # TODO: uhhh....  i'm trying to use an existing directory i thought
     build_base_path.mkdir(parents=True, exist_ok=True)
     build_path = tempfile.mkdtemp(
-        prefix='pyqt_plugins-',
+        prefix="pyqt_plugins-",
         dir=fspath(build_base_path),
     )
-    print('after ---!!!', file=sys.stderr)
+    print("after ---!!!", file=sys.stderr)
     build_path = pathlib.Path(build_path)
 
     configuration = Configuration.build(
@@ -599,14 +581,16 @@ def main(package_path, build_base_path):
 
 
 def checkpoint(name):
-    print('    ----<==== {} ====>----'.format(name))
+    print(f"    ----<==== {name} ====>----")
 
 
 def build(configuration: Configuration):
     qmldir_path = configuration.package_path.joinpath("examples", "qmldir")
-    qmldir_path.write_text(qmldir_path.read_text().replace("qtX", f"qt{configuration.pyqt_major}"))
+    qmldir_path.write_text(
+        qmldir_path.read_text().replace("qtX", f"qt{configuration.pyqt_major}")
+    )
 
-    checkpoint('Install Qt')
+    checkpoint("Install Qt")
     install_qt(configuration=configuration)
 
     # application_filter = {
@@ -617,7 +601,7 @@ def build(configuration: Configuration):
     #     'darwin': lambda path: path.suffix == '',
     # }[configuration.platform]
 
-    checkpoint('Define Paths')
+    checkpoint("Define Paths")
     qt_paths = QtPaths.build(
         base=configuration.qt_path,
         version=configuration.qt_version,
@@ -628,26 +612,26 @@ def build(configuration: Configuration):
 
     destinations = Destinations.build(package_path=configuration.package_path)
 
-    checkpoint('Create Directories')
+    checkpoint("Create Directories")
     destinations.create_directories()
 
-    checkpoint('Define Plugins')
+    checkpoint("Define Plugins")
     platform_plugin_type = {  # noqa: F841
-        'linux': LinuxPlugin,
-        'win32': Win32Plugin,
-        'darwin': DarwinPlugin,
+        "linux": LinuxPlugin,
+        "win32": Win32Plugin,
+        "darwin": DarwinPlugin,
     }[configuration.platform]
 
     # TODO: CAMPid 05470781340806731460631
     extras = {}
-    if configuration.platform == 'win32':
-        extras['windeployqt'] = qt_paths.windeployqt
-    elif configuration.platform == 'darwin':
-        extras['lib_path'] = qt_paths.lib
+    if configuration.platform == "win32":
+        extras["windeployqt"] = qt_paths.windeployqt
+    elif configuration.platform == "darwin":
+        extras["lib_path"] = qt_paths.lib
 
-    checkpoint('Download PyQt')
+    checkpoint("Download PyQt")
     pyqt_sdist_path = save_sdist(
-        project='PyQt{}'.format(configuration.pyqt_major),
+        project=f"PyQt{configuration.pyqt_major}",
         version=configuration.pyqt_version,
         directory=configuration.download_path,
     )
@@ -661,128 +645,149 @@ def build(configuration: Configuration):
                 path=fspath(configuration.pyqt_source_path),
             )
 
-    checkpoint('Build PyQt')
+    checkpoint("Build PyQt")
     build_path = build_pyqt(configuration, qt_paths)
 
-    checkpoint('Build PyQt Plugin Copy Actions')
+    checkpoint("Build PyQt Plugin Copy Actions")
     all_copy_actions = {
         destinations.qt: set(),
         destinations.package: set(),
     }
 
-    if configuration.platform == 'win32':
-        designer_dll_name = 'pyqt{}.dll'.format(configuration.pyqt_major)
+    if configuration.platform == "win32":
+        designer_dll_name = f"pyqt{configuration.pyqt_major}.dll"
+        designer_plugin_path = build_path / "designer" / "release" / designer_dll_name
+
+        package_plugins = destinations.qt / "plugins"
+        package_plugins_designer = (
+            package_plugins / "designer" / designer_plugin_path.name
+        )
+
+        all_copy_actions[destinations.qt].add(
+            FileCopyAction(
+                source=designer_plugin_path,
+                destination=package_plugins_designer.relative_to(destinations.qt),
+            )
+        )
+
+        qml_dll_name = f"pyqt{configuration.pyqt_major}qmlplugin.dll"
+
+        qml_plugin = build_path / "qmlscene" / "release" / qml_dll_name
+
+        all_copy_actions[destinations.qt].add(
+            FileCopyAction(
+                source=qml_plugin,
+                destination=package_plugins / qml_plugin.name,
+            )
+        )
+
+        all_copy_actions[destinations.package].add(
+            FileCopyAction(
+                source=qml_plugin,
+                destination=destinations.examples.relative_to(
+                    destinations.package,
+                )
+                / qml_plugin.name,
+            )
+        )
+    elif configuration.platform == "linux":
+        designer_so_name = f"libpyqt{configuration.pyqt_major}.so"
+        designer_plugin_path = build_path / "designer" / designer_so_name
+
+        package_plugins = destinations.qt / "plugins"
+        package_plugins_designer = (
+            package_plugins / "designer" / designer_plugin_path.name
+        )
+
+        all_copy_actions[destinations.qt].add(
+            FileCopyAction(
+                source=designer_plugin_path,
+                destination=package_plugins_designer.relative_to(destinations.qt),
+            )
+        )
+
+        qml_so_name = f"libpyqt{configuration.pyqt_major}qmlplugin.so"
+        qml_plugin = build_path / "qmlscene" / qml_so_name
+
+        all_copy_actions[destinations.qt].add(
+            FileCopyAction(
+                source=qml_plugin,
+                destination=package_plugins / qml_plugin.name,
+            )
+        )
+
+        all_copy_actions[destinations.package].add(
+            FileCopyAction(
+                source=qml_plugin,
+                destination=destinations.examples.relative_to(
+                    destinations.package,
+                )
+                / qml_plugin.name,
+            )
+        )
+    elif configuration.platform == "darwin":
         designer_plugin_path = (
-            build_path / 'designer' / 'release' / designer_dll_name
+            build_path / "designer" / f"libpyqt{configuration.pyqt_major}.dylib"
         )
 
-        package_plugins = destinations.qt / 'plugins'
+        package_plugins = destinations.qt / "plugins"
         package_plugins_designer = (
-            package_plugins / 'designer' / designer_plugin_path.name
+            package_plugins / "designer" / designer_plugin_path.name
         )
 
-        all_copy_actions[destinations.qt].add(FileCopyAction(
-            source=designer_plugin_path,
-            destination=package_plugins_designer.relative_to(destinations.qt),
-        ))
-
-        qml_dll_name = 'pyqt{}qmlplugin.dll'.format(configuration.pyqt_major)
-
-        qml_plugin = build_path / 'qmlscene' / 'release' / qml_dll_name
-
-        all_copy_actions[destinations.qt].add(FileCopyAction(
-            source=qml_plugin,
-            destination=package_plugins / qml_plugin.name,
-        ))
-
-        all_copy_actions[destinations.package].add(FileCopyAction(
-            source=qml_plugin,
-            destination=destinations.examples.relative_to(
-                destinations.package,
-            ) / qml_plugin.name,
-        ))
-    elif configuration.platform == 'linux':
-        designer_so_name = 'libpyqt{}.so'.format(configuration.pyqt_major)
-        designer_plugin_path = build_path / 'designer' / designer_so_name
-
-        package_plugins = destinations.qt / 'plugins'
-        package_plugins_designer = (
-            package_plugins / 'designer' / designer_plugin_path.name
+        all_copy_actions[destinations.qt].add(
+            FileCopyAction(
+                source=designer_plugin_path,
+                destination=package_plugins_designer.relative_to(destinations.qt),
+            )
         )
-
-        all_copy_actions[destinations.qt].add(FileCopyAction(
-            source=designer_plugin_path,
-            destination=package_plugins_designer.relative_to(destinations.qt),
-        ))
-
-        qml_so_name = 'libpyqt{}qmlplugin.so'.format(configuration.pyqt_major)
-        qml_plugin = (
-            build_path / 'qmlscene' / qml_so_name
-        )
-
-        all_copy_actions[destinations.qt].add(FileCopyAction(
-            source=qml_plugin,
-            destination=package_plugins / qml_plugin.name,
-        ))
-
-        all_copy_actions[destinations.package].add(FileCopyAction(
-            source=qml_plugin,
-            destination=destinations.examples.relative_to(
-                destinations.package,
-            ) / qml_plugin.name,
-        ))
-    elif configuration.platform == 'darwin':
-        designer_plugin_path = build_path / 'designer' / 'libpyqt{}.dylib'.format(configuration.pyqt_major)
-
-        package_plugins = destinations.qt / 'plugins'
-        package_plugins_designer = (
-            package_plugins / 'designer' / designer_plugin_path.name
-        )
-
-        all_copy_actions[destinations.qt].add(FileCopyAction(
-            source=designer_plugin_path,
-            destination=package_plugins_designer.relative_to(destinations.qt),
-        ))
 
         qml_plugin = (
-            build_path / 'qmlscene' / 'libpyqt{}qmlplugin.dylib'.format(configuration.pyqt_major)
+            build_path
+            / "qmlscene"
+            / f"libpyqt{configuration.pyqt_major}qmlplugin.dylib"
         )
 
-        all_copy_actions[destinations.qt].add(FileCopyAction(
-            source=qml_plugin,
-            destination=package_plugins / qml_plugin.name,
-        ))
+        all_copy_actions[destinations.qt].add(
+            FileCopyAction(
+                source=qml_plugin,
+                destination=package_plugins / qml_plugin.name,
+            )
+        )
 
-        all_copy_actions[destinations.package].add(FileCopyAction(
-            source=qml_plugin,
-            destination=destinations.examples.relative_to(
-                destinations.package,
-            ) / qml_plugin.name,
-        ))
+        all_copy_actions[destinations.package].add(
+            FileCopyAction(
+                source=qml_plugin,
+                destination=destinations.examples.relative_to(
+                    destinations.package,
+                )
+                / qml_plugin.name,
+            )
+        )
 
-    checkpoint('Execute Copy Actions')
+    checkpoint("Execute Copy Actions")
     for reference, actions in sorted(all_copy_actions.items()):
         for action in sorted(actions):
             action.copy(destination_root=reference)
 
 
 def filtered_relative_to(
-        base: pathlib.Path,
-        paths: typing.Iterable[pathlib.Path],
+    base: pathlib.Path,
+    paths: typing.Iterable[pathlib.Path],
 ) -> typing.Generator[pathlib.Path, None, None]:
     for path in paths:
         try:
             path.resolve().relative_to(base.resolve())
         except (ValueError, OSError):
-            print('filtering out: {}'.format(fspath(path)))
+            print(f"filtering out: {fspath(path)}")
             continue
 
         yield path
 
 
 def linux_collect_dependencies(
-        source_base: pathlib.Path,
-        target: pathlib.Path,
+    source_base: pathlib.Path,
+    target: pathlib.Path,
 ) -> typing.Generator[pathlib.Path, None, None]:
     yield from filtered_relative_to(
         base=source_base,
@@ -795,16 +800,13 @@ def linux_collect_dependencies(
 
 
 def darwin_collect_dependencies(
-        source_base: pathlib.Path,
-        target: pathlib.Path,
-        lib_path: pathlib.Path,
+    source_base: pathlib.Path,
+    target: pathlib.Path,
+    lib_path: pathlib.Path,
 ) -> typing.Generator[pathlib.Path, None, None]:
     yield from filtered_relative_to(
         base=source_base,
-        paths=(
-            dependency.resolve()
-            for dependency in lib_path.glob('*.framework')
-        ),
+        paths=(dependency.resolve() for dependency in lib_path.glob("*.framework")),
     )
 
 
@@ -813,15 +815,16 @@ class DependencyCollectionError(Exception):
 
 
 def windeployqt_list_source(
-        target: pathlib.Path,
-        windeployqt: pathlib.Path,
+    target: pathlib.Path,
+    windeployqt: pathlib.Path,
 ) -> typing.Iterable[pathlib.Path]:
     try:
         process = report_and_check_call(
             command=[
                 windeployqt,
-                '--dry-run',
-                '--list', 'source',
+                "--dry-run",
+                "--list",
+                "source",
                 target,
             ],
             stdout=subprocess.PIPE,
@@ -834,7 +837,7 @@ def windeployqt_list_source(
     paths = [
         pathlib.Path(line)
         # re: .decode...  ugh, 3.5
-        for line in process.stdout.decode('utf-8').splitlines()
+        for line in process.stdout.decode("utf-8").splitlines()
     ]
 
     return paths
@@ -855,74 +858,69 @@ def configure_python_library(configuration):
     # /Library/Frameworks/Python.framework/Versions/3.14/Python from
     # actions/setup-python, so they only load with a python.org framework
     # Python of the same version and changing this name alone wouldn't help.
-    if configuration.platform != 'linux':
+    if configuration.platform != "linux":
         return
 
-    if not sysconfig.get_config_var('Py_ENABLE_SHARED'):
+    if not sysconfig.get_config_var("Py_ENABLE_SHARED"):
         raise Exception(
-            'The PyQt plugins need a Python built with a shared library',
+            "The PyQt plugins need a Python built with a shared library",
         )
 
-    soname = sysconfig.get_config_var('INSTSONAME')
-    pyproject_path = configuration.pyqt_source_path / 'pyproject.toml'
+    soname = sysconfig.get_config_var("INSTSONAME")
+    pyproject_path = configuration.pyqt_source_path / "pyproject.toml"
     pyproject = pyproject_path.read_text()
 
-    section = '[tool.sip.project]'
+    section = "[tool.sip.project]"
     if section in pyproject:
         raise Exception(
-            '{} already has {}, add the option to it'.format(
-                pyproject_path,
-                section,
-            ),
+            f"{pyproject_path} already has {section}, add the option to it",
         )
 
     pyproject_path.write_text(
-        '{}\n{}\npy-pylib-shlib = "{}"\n'.format(pyproject, section, soname),
+        f'{pyproject}\n{section}\npy-pylib-shlib = "{soname}"\n',
     )
 
 
 def build_pyqt(configuration, qt_paths):
     configure_python_library(configuration)
 
-    sip_module_path = (configuration.pyqt_source_path / 'sip')
-    module_names = [
-        path.name
-        for path in sip_module_path.iterdir()
-        if path.is_dir()
-    ]
+    sip_module_path = configuration.pyqt_source_path / "sip"
+    module_names = [path.name for path in sip_module_path.iterdir() if path.is_dir()]
     report_and_check_call(
         command=[
-            'sip-build',
-            '--confirm-license',
-            '--verbose',
-            '--no-make',
-            '--no-tools',
-            '--no-dbus-python',
+            "sip-build",
+            "--confirm-license",
+            "--verbose",
+            "--no-make",
+            "--no-tools",
+            "--no-dbus-python",
             # TODO: don't usually want this
             # '--debug',
-            '--qmake', qt_paths.qmake,
+            "--qmake",
+            qt_paths.qmake,
             *itertools.chain.from_iterable(
-                ['--disable', module]
+                ["--disable", module]
                 for module in module_names
-                if module not in (
-                        {'QtCore'}                  # sip-build raises
-                        | {'QtDesigner', 'QtQml'}   # what we want...  ?
-                        | {'QtGui', 'QtQuick'}      # indirect dependencies
+                if module
+                not in (
+                    {"QtCore"}  # sip-build raises
+                    | {"QtDesigner", "QtQml"}  # what we want...  ?
+                    | {"QtGui", "QtQuick"}  # indirect dependencies
                 )
             ),
         ],
         cwd=configuration.pyqt_source_path,
     )
-    if configuration.platform == 'win32':
-        command = ['nmake']
-        env = {**os.environ, 'CL': '/MP'}
+    if configuration.platform == "win32":
+        command = ["nmake"]
+        env = {**os.environ, "CL": "/MP"}
     else:
         available_cpus = os.cpu_count()
 
-        command = ['make', '-j{}'.format(available_cpus)]
+        command = ["make", f"-j{available_cpus}"]
         env = {**os.environ}
 
-    build_path = configuration.pyqt_source_path / 'build'
+    build_path = configuration.pyqt_source_path / "build"
 
     report_and_check_call(
         command=command,
@@ -937,15 +935,17 @@ def install_qt(configuration):
     report_and_check_call(
         command=[
             sys.executable,
-            '-m', 'aqt',
-            'install-qt',
-            '--outputdir', configuration.qt_path.resolve(),
+            "-m",
+            "aqt",
+            "install-qt",
+            "--outputdir",
+            configuration.qt_path.resolve(),
             {
-                'linux': 'linux',
-                'win32': 'windows',
-                'darwin': 'mac',
+                "linux": "linux",
+                "win32": "windows",
+                "darwin": "mac",
             }[configuration.platform],
-            'desktop',
+            "desktop",
             configuration.qt_version,
             configuration.architecture,
         ],

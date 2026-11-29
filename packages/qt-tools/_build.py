@@ -1,13 +1,11 @@
 import faulthandler
+
 faulthandler.enable()
 
 import os
 import pathlib
-import sys
-import tempfile
 import textwrap
 import traceback
-import typing
 
 import attr
 import setuptools.command.build_py
@@ -17,14 +15,14 @@ import setuptools.command.build_py
 def import_it(*segments):
     import importlib
 
-    version = os.environ['QT_VERSION']
-    major = version.partition('.')[0]
+    version = os.environ["QT_VERSION"]
+    major = version.partition(".")[0]
 
     m = {
-        "pyqt_tools": "pyqt{major}_tools".format(major=major),
-        "pyqt_plugins": "pyqt{major}_plugins".format(major=major),
-        "qt_tools": "qt{major}_tools".format(major=major),
-        "qt_applications": "qt{major}_applications".format(major=major),
+        "pyqt_tools": f"pyqt{major}_tools",
+        "pyqt_plugins": f"pyqt{major}_plugins",
+        "qt_tools": f"qt{major}_tools",
+        "qt_applications": f"qt{major}_applications",
     }
 
     majored = [m[segments[0]], *segments[1:]]
@@ -34,7 +32,7 @@ def import_it(*segments):
 qt_applications = import_it("qt_applications")
 
 
-fspath = getattr(os, 'fspath', str)
+fspath = getattr(os, "fspath", str)
 
 
 class BuildPy(setuptools.command.build_py.build_py):
@@ -43,12 +41,10 @@ class BuildPy(setuptools.command.build_py.build_py):
 
         try:
             [package_name] = (
-                package
-                for package in self.distribution.packages
-                if '.' not in package
+                package for package in self.distribution.packages if "." not in package
             )
 
-            build_command = self.distribution.command_obj['build']
+            build_command = self.distribution.command_obj["build"]
 
             cwd = pathlib.Path.cwd()
             lib_path = cwd / build_command.build_lib
@@ -56,7 +52,7 @@ class BuildPy(setuptools.command.build_py.build_py):
 
             build(package_path=package_path)
 
-            if getattr(self.distribution, 'entry_points', None) is None:
+            if getattr(self.distribution, "entry_points", None) is None:
                 self.distribution.entry_points = {}
         except:
             # something apparently consumes tracebacks (not exception messages)
@@ -66,7 +62,7 @@ class BuildPy(setuptools.command.build_py.build_py):
 
 
 def checkpoint(name):
-    print('    ----<==== {} ====>----'.format(name))
+    print(f"    ----<==== {name} ====>----")
 
 
 def build(package_path: pathlib.Path):
@@ -75,8 +71,8 @@ def build(package_path: pathlib.Path):
         for name in qt_applications._application_names()
     ]
 
-    checkpoint('Write Entry Points')
-    entry_points_py = package_path.joinpath('entrypoints.py')
+    checkpoint("Write Entry Points")
+    entry_points_py = package_path.joinpath("entrypoints.py")
 
     write_subcommands(
         entry_points_py=entry_points_py,
@@ -85,7 +81,7 @@ def build(package_path: pathlib.Path):
 
 
 def create_script_function_name(path: pathlib.Path):
-    return path.stem.replace('-', '_')
+    return path.stem.replace("-", "_")
 
 
 @attr.s
@@ -109,15 +105,17 @@ def {function_name}(ctx):
 
 
 def write_subcommands(
-        entry_points_py: pathlib.Path,
-        applications: typing.List[Application],
+    entry_points_py: pathlib.Path,
+    applications: list[Application],
 ) -> None:
-    with entry_points_py.open('a', encoding='utf-8', newline='\n') as f:
-        f.write(textwrap.dedent('''\
+    with entry_points_py.open("a", encoding="utf-8", newline="\n") as f:
+        f.write(
+            textwrap.dedent("""\
 
             # ----  start of generated wrapper entry points
 
-        '''))
+        """)
+        )
 
         for application in sorted(applications, key=lambda a: a.name):
             function_name = create_script_function_name(application.path)
@@ -128,10 +126,12 @@ def write_subcommands(
                 application_name=stem,
             )
 
-            f.write(subcommand_source + '\n')
+            f.write(subcommand_source + "\n")
 
-        f.write(textwrap.dedent('''\
+        f.write(
+            textwrap.dedent("""\
 
             # ----  end of generated wrapper subcommands
 
-        '''))
+        """)
+        )

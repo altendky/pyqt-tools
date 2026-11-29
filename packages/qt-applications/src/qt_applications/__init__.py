@@ -9,10 +9,10 @@ def import_it(*segments):
     major = int(importlib.metadata.version(__name__).partition(".")[0])
 
     m = {
-        "pyqt_tools": "pyqt{major}_tools".format(major=major),
-        "pyqt_plugins": "pyqt{major}_plugins".format(major=major),
-        "qt_tools": "qt{major}_tools".format(major=major),
-        "qt_applications": "qt{major}_applications".format(major=major),
+        "pyqt_tools": f"pyqt{major}_tools",
+        "pyqt_plugins": f"pyqt{major}_plugins",
+        "qt_tools": f"qt{major}_tools",
+        "qt_applications": f"qt{major}_applications",
     }
 
     majored = [m[segments[0]], *segments[1:]]
@@ -25,10 +25,9 @@ import_it("qt_applications", "_applications")
 
 from ._version import __version__ as __version__  # noqa: E402
 
-
 _root = pathlib.Path(__file__).absolute().parent
-_bin = _root.joinpath('Qt', 'bin')
-_plugins = _root.joinpath('Qt', 'plugins')
+_bin = _root.joinpath("Qt", "bin")
+_plugins = _root.joinpath("Qt", "plugins")
 
 
 def _application_names():

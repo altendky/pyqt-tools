@@ -2,16 +2,16 @@
 import importlib
 import importlib.metadata
 
-major = int(importlib.metadata.version(__name__.partition('.')[0]).partition(".")[0])
+major = int(importlib.metadata.version(__name__.partition(".")[0]).partition(".")[0])
 
 
 def import_it(*segments):
     m = {
-        "pyqt_tools": "pyqt{major}_tools".format(major=major),
-        "pyqt_plugins": "pyqt{major}_plugins".format(major=major),
-        "qt_tools": "qt{major}_tools".format(major=major),
-        "qt_applications": "qt{major}_applications".format(major=major),
-        "PyQt": "PyQt{major}".format(major=major),
+        "pyqt_tools": f"pyqt{major}_tools",
+        "pyqt_plugins": f"pyqt{major}_plugins",
+        "qt_tools": f"qt{major}_tools",
+        "qt_applications": f"qt{major}_applications",
+        "PyQt": f"PyQt{major}",
     }
 
     majored = [m[segments[0]], *segments[1:]]
@@ -48,19 +48,19 @@ class ExampleButtonPlugin(QtDesigner.QPyDesignerCustomWidgetPlugin):
         return pyqt_plugins.examplebutton.ExampleButton.__name__
 
     def group(self):
-        return 'pyqt{}-tools'.format(major)
+        return f"pyqt{major}-tools"
 
     def icon(self):
         return QtGui.QIcon()
 
     def toolTip(self):
-        return 'pyqt{}-tools Example Button Tool Tip'.format(major)
+        return f"pyqt{major}-tools Example Button Tool Tip"
 
     def whatsThis(self):
-        return 'pyqt{}-tools Example Button What\'s this'.format(major)
+        return f"pyqt{major}-tools Example Button What's this"
 
     def isContainer(self):
         return False
 
     def includeFile(self):
-        return 'pyqt{}_plugins.examplebutton'.format(major)
+        return f"pyqt{major}_plugins.examplebutton"
