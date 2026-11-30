@@ -22,6 +22,8 @@
   "other-pythons": [
     {"name": "uv", "platform": "linux-x86_64", "python": "3.13", "container": "debian:bookworm-slim"},
     {"name": "ubuntu", "platform": "linux-x86_64", "python": "3.14", "container": "ubuntu:26.04"},
+    {"name": "uv", "platform": "linux-aarch64", "python": "3.13", "container": "debian:trixie-slim"},
+    {"name": "ubuntu", "platform": "linux-aarch64", "python": "3.14", "container": "ubuntu:26.04"},
     {"name": "uv", "platform": "macos-arm64", "python": "3.14", "container": ""}
   ]
 }
