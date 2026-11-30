@@ -29,7 +29,7 @@ pyqt_tools_version = f"{pyqt_version}.{pyqt_tools_wrapper_version}"
 
 
 # Inclusive of the lower bound and exclusive of the upper
-pyqt_plugins_wrapper_range = ["2.2", "3"]
+pyqt_plugins_wrapper_range = ["2.2", "4"]
 
 pyqt_plugins_version_format = ">={pyqt}.{wrapper[0]}, <{pyqt}.{wrapper[1]}"
 pyqt_plugins_version_specifier = pyqt_plugins_version_format.format(
@@ -37,7 +37,7 @@ pyqt_plugins_version_specifier = pyqt_plugins_version_format.format(
     wrapper=pyqt_plugins_wrapper_range,
 )
 
-qt_tools_wrapper_range = ["1.2", "2"]
+qt_tools_wrapper_range = ["1.2", "3"]
 
 qt_tools_version_format = ">={qt}.{wrapper[0]}, <{qt}.{wrapper[1]}"
 qt_tools_version_specifier = qt_tools_version_format.format(

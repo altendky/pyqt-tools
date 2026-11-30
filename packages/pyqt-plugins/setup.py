@@ -37,7 +37,7 @@ pyqt_plugins_wrapper_version = runpy.run_path("src/pyqt_plugins/_version.py")[
 pyqt_plugins_version = f"{pyqt_version}.{pyqt_plugins_wrapper_version}"
 
 # Inclusive of the lower bound and exclusive of the upper
-qt_tools_wrapper_range = ["1.2", "2"]
+qt_tools_wrapper_range = ["1.2", "3"]
 
 qt_tools_version_format = ">={qt}.{wrapper[0]}, <{qt}.{wrapper[1]}"
 qt_tools_version_specifier = qt_tools_version_format.format(
