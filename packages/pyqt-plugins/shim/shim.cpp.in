@@ -1,0 +1,160 @@
+// The Qt plugin that Designer or QML loads in place of one of PyQt's plugin
+// loaders on Linux and macOS.  _build.py fills in the @...@ values.
+//
+// The loader is built once for every Python, with Python's limited API, so it
+// isn't linked against a Python library.  The process has to have Python's
+// symbols before the loader can be loaded.  A Python application already has
+// them.  For other programs, such as Designer, this loads the library named
+// by the PYQT_PLUGINS_LIBPYTHON environment variable, which
+// pyqt_plugins.create_environment() sets, with its symbols made global.
+// Then it loads the loader from beside this file and returns the loader's
+// plugin object.
+//
+// This plugin has the same metadata as the loader would have, and Qt's own
+// plugin instance function is replaced by redefining Q_PLUGIN_INSTANCE before
+// moc's output is included at the end.
+
+#include <QByteArray>
+#include <QFile>
+#include <QFileInfo>
+#include <QLibrary>
+#include <QObject>
+#include <QString>
+#include <QtGlobal>
+#include <QtPlugin>
+
+#if defined(Q_OS_LINUX)
+#include <link.h>
+#elif defined(Q_OS_MACOS)
+#include <dlfcn.h>
+#endif
+
+
+class @CLASS@ : public QObject
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID "@IID@")
+};
+
+
+namespace {
+
+const char name[] = "pyqt-plugins @CLASS@";
+
+#if defined(Q_OS_LINUX)
+// dl_iterate_phdr() rather than dladdr() finds this file because glibc 2.34
+// moved dladdr() and gave it a new symbol version, which would raise the
+// glibc version the wheel needs.
+struct Search
+{
+    quintptr address;
+    QString path;
+};
+
+int findObject(struct dl_phdr_info *info, size_t, void *data)
+{
+    Search *search = static_cast<Search *>(data);
+
+    for (int i = 0; i < info->dlpi_phnum; ++i)
+    {
+        const ElfW(Phdr) &segment = info->dlpi_phdr[i];
+
+        if (segment.p_type != PT_LOAD)
+            continue;
+
+        quintptr start = info->dlpi_addr + segment.p_vaddr;
+
+        if (search->address >= start && search->address < start + segment.p_memsz)
+        {
+            search->path = QFile::decodeName(info->dlpi_name);
+            return 1;
+        }
+    }
+
+    return 0;
+}
+#endif
+
+
+QString thisFile()
+{
+    quintptr address = reinterpret_cast<quintptr>(&thisFile);
+
+#if defined(Q_OS_LINUX)
+    Search search = {address, QString()};
+    dl_iterate_phdr(findObject, &search);
+    return search.path;
+#elif defined(Q_OS_MACOS)
+    Dl_info info;
+
+    if (!dladdr(reinterpret_cast<const void *>(address), &info) || !info.dli_fname)
+        return QString();
+
+    return QFile::decodeName(info.dli_fname);
+#else
+#error "The shim is only for Linux and macOS"
+#endif
+}
+
+
+QObject *loaderInstance()
+{
+    typedef QObject *(*Create)();
+    static Create create = nullptr;
+
+    if (create)
+        return create();
+
+    QString shim = thisFile();
+
+    if (shim.isEmpty())
+    {
+        qWarning("%s: unable to find the plugin's own file", name);
+        return nullptr;
+    }
+
+    QByteArray libpython = qgetenv("PYQT_PLUGINS_LIBPYTHON");
+
+    if (!libpython.isEmpty())
+    {
+        QLibrary python(QFile::decodeName(libpython));
+        python.setLoadHints(QLibrary::ExportExternalSymbolsHint);
+
+        if (!python.load())
+        {
+            qWarning("%s: unable to load the Python library: %s", name,
+                    qPrintable(python.errorString()));
+            return nullptr;
+        }
+    }
+
+    QLibrary loader(QFileInfo(shim).absolutePath() + QStringLiteral("/@LOADER@"));
+    loader.setLoadHints(QLibrary::ResolveAllSymbolsHint);
+
+    if (!loader.load())
+    {
+        qWarning("%s: unable to load the plugin loader: %s%s", name,
+                qPrintable(loader.errorString()),
+                libpython.isEmpty() ? " (PYQT_PLUGINS_LIBPYTHON isn't set)" : "");
+        return nullptr;
+    }
+
+    create = reinterpret_cast<Create>(loader.resolve("pyqt_plugins_create"));
+
+    if (!create)
+    {
+        qWarning("%s: unable to find the plugin loader's pyqt_plugins_create(): %s",
+                name, qPrintable(loader.errorString()));
+        return nullptr;
+    }
+
+    return create();
+}
+
+}
+
+
+#undef Q_PLUGIN_INSTANCE
+#define Q_PLUGIN_INSTANCE(IMPLEMENTATION) { return loaderInstance(); }
+
+#include "shim.moc"

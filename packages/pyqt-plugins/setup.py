@@ -112,6 +112,9 @@ setuptools.setup(
     package_dir={import_name: "src/pyqt_plugins"},
     version=pyqt_plugins_version,
     include_package_data=True,
+    # The plugins use only Python's limited API, so one wheel serves 3.11 and
+    # later.
+    options={"bdist_wheel": {"py_limited_api": "cp311"}},
     python_requires=">=3.11",
     install_requires=[
         "click",

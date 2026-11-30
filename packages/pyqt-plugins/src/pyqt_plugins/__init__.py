@@ -53,24 +53,47 @@ pyqt_qml_path = pyqt_qt_root.joinpath("qml")
 pyqt_plugins_path = pyqt_qt_root.joinpath("plugins")
 
 
+def python_library():
+    """Return the Python library the Linux and macOS plugins load, or None.
+
+    The plugins work with every Python and so don't link a Python library.
+    Programs other than Python, such as Designer, load this one, named by the
+    PYQT_PLUGINS_LIBPYTHON environment variable, before the plugins.
+    """
+    libdir = sysconfig.get_config_var("LIBDIR")
+
+    if sys.platform == "linux":
+        name = sysconfig.get_config_var("INSTSONAME")
+        if not name or ".so" not in name:
+            return None
+
+        path = os.path.join(libdir, name)
+        if os.path.exists(path):
+            return path
+
+        # Such as Debian's Pythons, whose library is in a multiarch directory
+        # rather than the LIBDIR, so let the dynamic loader find it.
+        return name
+
+    if sys.platform == "darwin":
+        path = os.path.join(
+            libdir,
+            f"libpython{sysconfig.get_config_var('LDVERSION')}.dylib",
+        )
+        if os.path.exists(path):
+            return path
+
+    return None
+
+
 def create_environment(reference=None):
     if reference is None:
         reference = dict(os.environ)
     environment = qt_tools.create_environment(reference=reference)
 
-    if sys.platform in {"linux", "darwin"}:
-        if sys.platform == "linux":
-            variable = "LD_LIBRARY_PATH"
-        else:
-            variable = "DYLD_LIBRARY_PATH"
-        environment.update(
-            pyqt_plugins.utilities.add_to_env_var_path_list(
-                env=environment,
-                name=variable,
-                before=[],
-                after=[sysconfig.get_config_var("LIBDIR")],
-            )
-        )
+    library = python_library()
+    if library is not None:
+        environment["PYQT_PLUGINS_LIBPYTHON"] = library
 
     environment.update(
         pyqt_plugins.utilities.add_to_env_var_path_list(

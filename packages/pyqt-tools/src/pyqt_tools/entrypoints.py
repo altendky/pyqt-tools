@@ -59,6 +59,7 @@ diagnostic_variables_to_print = [
     "DISPLAY",
     "LD_LIBRARY_PATH",
     "DYLD_LIBRARY_PATH",
+    "PYQT_PLUGINS_LIBPYTHON",
     "PYQTDESIGNERPATH",
     "PYTHONPATH",
     "PATH",
