@@ -829,6 +829,26 @@ static PyObject *pyqt_plugins_from_qstring(const QString &s)
 }
 """
 
+# Added to the QML loader.  PyCapsule_Import() imports only the top-level
+# package and looks up the rest as attributes, so it can't find the sip module
+# until something has imported it.  Without the sip API the loader never calls
+# a Python plugin's initializeEngine().
+import_capsule_source = """
+// Added by pyqt-plugins in place of PyCapsule_Import(), which doesn't import
+// the submodule that has the capsule.
+static void *pyqt_plugins_import_capsule(const char *module, const char *name)
+{
+    PyObject *mod = PyImport_ImportModule(module);
+
+    if (!mod)
+        return 0;
+
+    Py_DECREF(mod);
+
+    return PyCapsule_Import(name, 0);
+}
+"""
+
 # Added to each loader on Linux and macOS, where the shim creates the plugin
 # object with it.
 create_source = """
@@ -915,6 +935,20 @@ def patch_loaders(configuration):
             source,
             source_path,
         )
+
+        if name == "qmlscene":
+            source = substitute(
+                r'PyCapsule_Import\("(PyQt\d\.sip)\._C_API", 0\)',
+                r'pyqt_plugins_import_capsule("\1", "\1._C_API")',
+                source,
+                source_path,
+            )
+            source = substitute(
+                r'#include "pluginloader.h"\n',
+                lambda match: match.group(0) + import_capsule_source,
+                source,
+                source_path,
+            )
 
         project += "\nDEFINES += Py_LIMITED_API=0x030B0000\n"
 

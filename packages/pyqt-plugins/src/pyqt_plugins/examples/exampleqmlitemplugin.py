@@ -2,6 +2,7 @@ import sys
 
 sys.stderr.write("exampleqmlitemplugin.py debug: : just imported sys\n")
 sys.stderr.flush()
+import os  # noqa: E402
 import traceback  # noqa: E402
 
 sys.stderr.write("exampleqmlitemplugin.py debug: : just imported traceback\n")
@@ -83,6 +84,18 @@ class ExampleQmlItemPlugin(QtQml.QQmlExtensionPlugin):
         )
         sys.stderr.flush()
         return None
+
+    def initializeEngine(self, engine, uri):
+        sys.stderr.write(
+            f"exampleqmlitemplugin.py debug: ExampleQmlItemPlugin.initializeEngine(): engine - {engine!r}, uri - {uri!r}\n"
+        )
+        sys.stderr.flush()
+
+        exampleqmlitem = pyqt_plugins.examples.exampleqmlitem
+        path = os.environ.get(exampleqmlitem.engine_test_path_env_var)
+        if path is not None and isinstance(engine, QtQml.QQmlEngine):
+            with open(path, "ab") as f:
+                f.write(exampleqmlitem.engine_test_file_contents)
 
 
 sys.stderr.write("exampleqmlitemplugin.py debug: : import complete\n")
