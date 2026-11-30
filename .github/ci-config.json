@@ -16,9 +16,7 @@
     {"platform": {"name": "linux-aarch64"}, "qt": {"major": "5"}},
     {"platform": {"name": "macos-arm64"}, "qt": {"major": "5"}}
   ],
-  "pyqt-exclude": [
-    {"qt": {"major": "5"}, "python": "3.15"}
-  ],
+  "pyqt-exclude": [],
   "other-pythons": [
     {"name": "uv", "platform": "linux-x86_64", "python": "3.13", "container": "debian:bookworm-slim"},
     {"name": "ubuntu", "platform": "linux-x86_64", "python": "3.14", "container": "ubuntu:26.04"},

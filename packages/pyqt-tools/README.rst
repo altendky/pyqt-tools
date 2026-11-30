@@ -48,7 +48,7 @@ every Python version and platform below.
      - 5.15.11
      - 6.12.1
    * - Python
-     - 3.11 to 3.14
+     - 3.11 to 3.15
      - 3.11 to 3.15
    * - Linux x86_64
      - yes
@@ -69,9 +69,6 @@ every Python version and platform below.
 The exceptions:
 
 - Qt 5.15.2 has no Linux aarch64 or macOS arm64 builds.
-- PyQt5 5.15.11 doesn't build for Python 3.15, so pyqt5-plugins and
-  pyqt5-tools aren't built or tested for it.  qt5-applications and qt5-tools
-  are, since they don't use PyQt.
 - On Linux aarch64, PyQt6's wheels need glibc 2.39 or newer, as in Debian 13
   or Ubuntu 24.04.
 - The macOS Qt 6 qt6-applications wheel is universal, covering both

@@ -87,12 +87,7 @@ setuptools.setup(
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
-        # PyQt5 doesn't build on Python 3.15.
-        *(
-            ["Programming Language :: Python :: 3.15"]
-            if pyqt_major_version != "5"
-            else []
-        ),
+        "Programming Language :: Python :: 3.15",
         "Topic :: Software Development",
         "Topic :: Utilities",
     ],
