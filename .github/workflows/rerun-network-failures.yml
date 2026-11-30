@@ -37,7 +37,7 @@ jobs:
       - name: Rerun failed jobs if they all failed on the network
         run: |
           # Messages seen when a runner can't resolve or reach a host.
-          pattern='nodename nor servname provided|Temporary failure in name resolution|Name or service not known|NameResolutionError|Could not resolve host|Failed to resolve action download info|getaddrinfo ENOTFOUND|Connection reset by peer|ETIMEDOUT|ECONNRESET'
+          pattern='nodename nor servname provided|Temporary failure in name resolution|Name or service not known|NameResolutionError|Could not resolve host|Failed to resolve action download info|ENOTFOUND|Request timeout: /twirp/|Connection reset by peer|ETIMEDOUT|ECONNRESET'
           # all fails whenever another job does, so it doesn't count.
           gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" \
             --jq '.jobs[] | select(.conclusion == "failure" and .name != "all") | "\(.id)\t\(.name)"' > "$RUNNER_TEMP/failed"
