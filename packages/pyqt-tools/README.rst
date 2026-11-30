@@ -101,8 +101,7 @@ On macOS they likewise need ``libpython3.X.dylib`` in the Python's ``LIBDIR``,
 which python.org, Homebrew and uv Pythons have.  The ``pyqt6-tools`` commands
 tell the plugins which library to load with the ``PYQT_PLUGINS_LIBPYTHON``
 environment variable.  If you run Designer or another Qt program some other
-way, set it to the library's path yourself.  A Python program that loads the
-QML plugin doesn't need it.
+way, set it to the library's path yourself.
 
 .. _virtualenv: https://virtualenv.pypa.io/en/stable/
 .. _venv: https://docs.python.org/3/library/venv.html
