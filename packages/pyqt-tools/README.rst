@@ -100,6 +100,8 @@ keeps a list of `all available versions`_.
 On Linux the Designer and QML plugins load Python's shared library,
 ``libpython3.X.so.1.0``, so they don't work with a Python built without one.
 Debian and Ubuntu provide it for their Pythons in the ``libpython3.X`` package.
+On macOS they likewise need ``libpython3.X.dylib`` in the Python's ``LIBDIR``,
+which python.org, Homebrew and uv Pythons have.
 
 .. _virtualenv: https://virtualenv.pypa.io/en/stable/
 .. _venv: https://docs.python.org/3/library/venv.html

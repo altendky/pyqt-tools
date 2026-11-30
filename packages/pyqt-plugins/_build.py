@@ -871,26 +871,37 @@ def configure_python_library(configuration):
     # The Designer and QML plugins load the Python library by the name in
     # PyQt-builder's py-pylib-shlib option.  It defaults to an absolute path on
     # the build machine, such as /usr/local/lib/libpython3.14 in the
-    # python:3.x-bookworm images, which other Python installs don't have.  Use
-    # the library's soname instead.  The plugins also link against libpython,
-    # so the dynamic loader has already found and loaded it under that name,
-    # using LD_LIBRARY_PATH from create_environment() or the system search
-    # path, by the time the plugin loads it again by name.
+    # python:3.x-bookworm images, which other Python installs don't have.
     #
-    # macOS isn't changed.  There the plugins link the Python framework by its
-    # absolute install name, such as
-    # /Library/Frameworks/Python.framework/Versions/3.14/Python from
-    # actions/setup-python, so they only load with a python.org framework
-    # Python of the same version and changing this name alone wouldn't help.
-    if configuration.platform != "linux":
+    # On Linux use the library's soname instead.  The plugins also link against
+    # libpython, so the dynamic loader has already found and loaded it under
+    # that name, using LD_LIBRARY_PATH from create_environment() or the system
+    # search path, by the time the plugin loads it again by name.
+    #
+    # On macOS use LIBDIR's libpython3.X.dylib, such as
+    # /Library/Frameworks/Python.framework/Versions/3.14/lib/libpython3.14.dylib
+    # from actions/setup-python.  relink_python_library() points the plugins'
+    # link at the same path.  The absolute path keeps python.org framework
+    # Pythons working on their own, and dyld looks for its file name,
+    # libpython3.14.dylib, in the DYLD_LIBRARY_PATH from create_environment()
+    # first, which finds the library of any other Python with one, such as
+    # Homebrew's or uv's.
+    if configuration.platform == "linux":
+        if not sysconfig.get_config_var("Py_ENABLE_SHARED"):
+            raise Exception(
+                "The PyQt plugins need a Python built with a shared library",
+            )
+
+        shlib = sysconfig.get_config_var("INSTSONAME")
+    elif configuration.platform == "darwin":
+        shlib = darwin_python_library()
+        if not os.path.exists(shlib):
+            raise Exception(
+                f"The PyQt plugins need a Python with a shared library at {shlib}",
+            )
+    else:
         return
 
-    if not sysconfig.get_config_var("Py_ENABLE_SHARED"):
-        raise Exception(
-            "The PyQt plugins need a Python built with a shared library",
-        )
-
-    soname = sysconfig.get_config_var("INSTSONAME")
     pyproject_path = configuration.pyqt_source_path / "pyproject.toml"
     pyproject = pyproject_path.read_text()
 
@@ -901,8 +912,57 @@ def configure_python_library(configuration):
         )
 
     pyproject_path.write_text(
-        f'{pyproject}\n{section}\npy-pylib-shlib = "{soname}"\n',
+        f'{pyproject}\n{section}\npy-pylib-shlib = "{shlib}"\n',
     )
+
+
+def darwin_python_library():
+    return os.path.join(
+        sysconfig.get_config_var("LIBDIR"),
+        f"libpython{sysconfig.get_config_var('LDVERSION')}.dylib",
+    )
+
+
+def relink_python_library(configuration, build_path):
+    # The plugins link libpython by the install name it was built with, which
+    # for python.org framework Pythons is the framework's
+    # /Library/Frameworks/Python.framework/Versions/3.14/Python.  dyld can't
+    # find a file named Python anywhere else, so link LIBDIR's
+    # libpython3.14.dylib instead.  See configure_python_library().
+    if configuration.platform != "darwin":
+        return
+
+    library = darwin_python_library()
+    process = report_and_check_call(
+        command=["otool", "-D", library],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    [*_, install_name] = process.stdout.split()
+
+    major = configuration.pyqt_major
+    for plugin in [
+        build_path / "designer" / f"libpyqt{major}.dylib",
+        build_path / "qmlscene" / f"libpyqt{major}qmlplugin.dylib",
+    ]:
+        if install_name != library:
+            report_and_check_call(
+                command=["install_name_tool", "-change", install_name, library, plugin],
+            )
+            # Changing the file invalidates its ad-hoc signature, and arm64
+            # macOS won't load it unsigned.
+            report_and_check_call(
+                command=["codesign", "--force", "--sign", "-", plugin]
+            )
+
+        process = report_and_check_call(
+            command=["otool", "-L", plugin],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        links = [line.split()[0] for line in process.stdout.splitlines()[1:]]
+        if library not in links:
+            raise Exception(f"{plugin} doesn't link {library}: {links}")
 
 
 def build_pyqt(configuration, qt_paths):
@@ -951,6 +1011,8 @@ def build_pyqt(configuration, qt_paths):
         env=env,
         cwd=fspath(build_path),
     )
+
+    relink_python_library(configuration, build_path)
 
     return build_path
 

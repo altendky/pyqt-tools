@@ -101,6 +101,7 @@ jobs:
       qt_applications_exclude: ${{ steps.config.outputs.qt_applications_exclude }}
       pyqt_exclude: ${{ steps.config.outputs.pyqt_exclude }}
       other_pythons: ${{ steps.config.outputs.other_pythons }}
+      other_pythons_exclude: ${{ steps.config.outputs.other_pythons_exclude }}
       test_qt_applications: ${{ steps.changes.outputs.test_qt_applications }}
       test_qt_tools: ${{ steps.changes.outputs.test_qt_tools }}
       test_pyqt_plugins: ${{ steps.changes.outputs.test_pyqt_plugins }}
@@ -127,7 +128,11 @@ jobs:
             echo "qt_applications_exclude=$(jq --compact-output '(.exclude // []) + [.platforms[] | .name as $name | (.["qt-applications-from"] // {}) | keys[] | {platform: {name: $name}, qt: {major: .}}]' "$config")"
             # PyQt jobs also skip combinations PyQt itself does not support.
             echo "pyqt_exclude=$(jq --compact-output '(.exclude // []) + (.["pyqt-exclude"] // [])' "$config")"
-            echo "other_pythons=$(jq --compact-output '.["other-pythons"]' "$config")"
+            # Each other Python runs on its platform's runner and tests that
+            # platform's wheels.
+            echo "other_pythons=$(jq --compact-output '. as $config | [.["other-pythons"][] | . as $other | ($config.platforms[] | select(.name == $other.platform)) as $platform | $other + ($platform | {"runs-on"}) + ($platform | with_entries(select(.key == "qt-applications-from")))]' "$config")"
+            # The PyQt jobs' exclusions, matched against the other Pythons.
+            echo "other_pythons_exclude=$(jq --compact-output '[(.exclude // []) + (.["pyqt-exclude"] // []) | .[] | {other: ((if .platform then {platform: .platform.name} else {} end) + (if .python then {python: .python} else {} end))} + del(.platform, .python)]' "$config")"
           } | tee -a "$GITHUB_OUTPUT"
       - id: changes
         name: Choose packages to test
@@ -520,24 +525,25 @@ jobs:
           python -c 'import PyQt${{ matrix.qt.major }}.sip; print(PyQt${{ matrix.qt.major }}.sip)'
           python -m pytest --capture=no --verbose --pyargs pyqt${{ matrix.qt.major }}_plugins.tests
 
-  # The plugins load the Python library at runtime, so also test the Linux
-  # wheels with Pythons installed somewhere other than the build image's
-  # /usr/local.
+  # The plugins load the Python library at runtime, so also test the wheels
+  # with Pythons installed somewhere other than where the builds' Pythons are:
+  # the Linux build image's /usr/local and the macOS python.org framework.
   pyqt-plugins-test-other-python:
-    name: pyqt-plugins test linux-x86_64 ${{ matrix.other.name }} Python ${{ matrix.other.python }} PyQt ${{ matrix.qt.pyqt }}
+    name: pyqt-plugins test ${{ matrix.other.platform }} ${{ matrix.other.name }} Python ${{ matrix.other.python }} PyQt ${{ matrix.qt.pyqt }}
     if: needs.config.outputs.test_pyqt_plugins == 'true'
     needs:
       - config
       - qt-applications-build
       - qt-tools-build
       - pyqt-plugins-build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.other.runs-on }}
     container: ${{ matrix.other.container }}
     strategy:
       fail-fast: false
       matrix:
         qt: ${{ fromJSON(needs.config.outputs.qt) }}
         other: ${{ fromJSON(needs.config.outputs.other_pythons) }}
+        exclude: ${{ fromJSON(needs.config.outputs.other_pythons_exclude) }}
     env:
       QT_VERSION: ${{ matrix.qt.qt }}
       PYQT_VERSION: ${{ matrix.qt.pyqt }}
@@ -547,6 +553,7 @@ jobs:
         shell: bash
     steps:
       - name: Install packages
+        if: runner.os == 'Linux'
         env:
           OTHER: ${{ matrix.other.name }}
         # Libraries Qt needs that the python:<version>-bookworm images already
@@ -568,6 +575,11 @@ jobs:
         env:
           OTHER: ${{ matrix.other.name }}
         run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Make sure the plugins can't fall back to a python.org framework
+            # Python, which is what the macOS wheels are built with.
+            sudo rm -rf "/Library/Frameworks/Python.framework/Versions/$PYTHON"
+          fi
           if [ "$OTHER" = uv ]; then
             uv python install "$PYTHON"
             python=$(uv python find --managed-python "$PYTHON")
@@ -576,12 +588,14 @@ jobs:
           fi
           "$python" -m venv "$GITHUB_WORKSPACE/venv"
           echo "$GITHUB_WORKSPACE/venv/bin" >> "$GITHUB_PATH"
-      - uses: ./.github/actions/setup
+      # Elsewhere this would set up a python.org Python instead of the venv's.
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/setup
         with:
           python-version: ${{ matrix.other.python }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qt-applications-linux-x86_64-qt${{ matrix.qt.qt }}
+          name: qt-applications-${{ matrix.other.qt-applications-from[matrix.qt.major] || matrix.other.platform }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -589,12 +603,12 @@ jobs:
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pyqt-plugins-linux-x86_64-py${{ matrix.other.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
+          name: pyqt-plugins-${{ matrix.other.platform }}-py${{ matrix.other.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
       - name: Install
         run: |
           python .github/scripts/constraints.py wheelhouse | tee constraints.txt
-          python -m pip install --find-links wheelhouse --constraint constraints.txt pyqt${{ matrix.qt.major }}-plugins pytest pytest-faulthandler pytest-xvfb
+          python -m pip install --find-links wheelhouse --constraint constraints.txt pyqt${{ matrix.qt.major }}-plugins pytest pytest-faulthandler ${{ runner.os == 'Linux' && 'pytest-xvfb' || '' }}
           python -m pip freeze --all
       - name: Test
         run: |
