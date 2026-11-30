@@ -7,11 +7,11 @@ import itertools
 import os
 import pathlib
 import platform
+import re
 import shlex
 import shutil
 import subprocess
 import sys
-import sysconfig
 import tarfile
 import tempfile
 import traceback
@@ -674,120 +674,40 @@ def build(configuration: Configuration):
 
     checkpoint("Build PyQt Plugin Copy Actions")
     all_copy_actions = {
-        destinations.qt: set(),
         destinations.package: set(),
     }
 
-    if configuration.platform == "win32":
-        designer_dll_name = f"pyqt{configuration.pyqt_major}.dll"
-        designer_plugin_path = build_path / "designer" / "release" / designer_dll_name
+    # Where each plugin goes, relative to the package.  The QML example's
+    # qmldir loads the QML plugin from beside it.
+    package_plugins = destinations.qt / "plugins"
+    plugin_directories = {
+        "designer": [package_plugins / "designer"],
+        "qmlscene": [package_plugins, destinations.examples],
+    }
 
-        package_plugins = destinations.qt / "plugins"
-        package_plugins_designer = (
-            package_plugins / "designer" / designer_plugin_path.name
-        )
+    for name, target in plugin_targets(configuration).items():
+        if configuration.platform == "win32":
+            file_name = f"{target}.dll"
+            sources = {file_name: build_path / name / "release" / file_name}
+        else:
+            # The shim, and the loader in a subdirectory, where Designer, which
+            # loads every library in its plugin directories, won't find it.
+            file_name = shared_library_name(configuration, target)
+            loader_name = shared_library_name(configuration, f"{target}-loader")
+            sources = {
+                file_name: build_path / "shims" / name / file_name,
+                f"{loader_directory}/{loader_name}": build_path / name / loader_name,
+            }
 
-        all_copy_actions[destinations.qt].add(
-            FileCopyAction(
-                source=designer_plugin_path,
-                destination=package_plugins_designer.relative_to(destinations.qt),
-            )
-        )
-
-        qml_dll_name = f"pyqt{configuration.pyqt_major}qmlplugin.dll"
-
-        qml_plugin = build_path / "qmlscene" / "release" / qml_dll_name
-
-        all_copy_actions[destinations.qt].add(
-            FileCopyAction(
-                source=qml_plugin,
-                destination=package_plugins / qml_plugin.name,
-            )
-        )
-
-        all_copy_actions[destinations.package].add(
-            FileCopyAction(
-                source=qml_plugin,
-                destination=destinations.examples.relative_to(
-                    destinations.package,
+        for directory in plugin_directories[name]:
+            for relative, source in sources.items():
+                all_copy_actions[destinations.package].add(
+                    FileCopyAction(
+                        source=source,
+                        destination=directory.relative_to(destinations.package)
+                        / relative,
+                    )
                 )
-                / qml_plugin.name,
-            )
-        )
-    elif configuration.platform == "linux":
-        designer_so_name = f"libpyqt{configuration.pyqt_major}.so"
-        designer_plugin_path = build_path / "designer" / designer_so_name
-
-        package_plugins = destinations.qt / "plugins"
-        package_plugins_designer = (
-            package_plugins / "designer" / designer_plugin_path.name
-        )
-
-        all_copy_actions[destinations.qt].add(
-            FileCopyAction(
-                source=designer_plugin_path,
-                destination=package_plugins_designer.relative_to(destinations.qt),
-            )
-        )
-
-        qml_so_name = f"libpyqt{configuration.pyqt_major}qmlplugin.so"
-        qml_plugin = build_path / "qmlscene" / qml_so_name
-
-        all_copy_actions[destinations.qt].add(
-            FileCopyAction(
-                source=qml_plugin,
-                destination=package_plugins / qml_plugin.name,
-            )
-        )
-
-        all_copy_actions[destinations.package].add(
-            FileCopyAction(
-                source=qml_plugin,
-                destination=destinations.examples.relative_to(
-                    destinations.package,
-                )
-                / qml_plugin.name,
-            )
-        )
-    elif configuration.platform == "darwin":
-        designer_plugin_path = (
-            build_path / "designer" / f"libpyqt{configuration.pyqt_major}.dylib"
-        )
-
-        package_plugins = destinations.qt / "plugins"
-        package_plugins_designer = (
-            package_plugins / "designer" / designer_plugin_path.name
-        )
-
-        all_copy_actions[destinations.qt].add(
-            FileCopyAction(
-                source=designer_plugin_path,
-                destination=package_plugins_designer.relative_to(destinations.qt),
-            )
-        )
-
-        qml_plugin = (
-            build_path
-            / "qmlscene"
-            / f"libpyqt{configuration.pyqt_major}qmlplugin.dylib"
-        )
-
-        all_copy_actions[destinations.qt].add(
-            FileCopyAction(
-                source=qml_plugin,
-                destination=package_plugins / qml_plugin.name,
-            )
-        )
-
-        all_copy_actions[destinations.package].add(
-            FileCopyAction(
-                source=qml_plugin,
-                destination=destinations.examples.relative_to(
-                    destinations.package,
-                )
-                / qml_plugin.name,
-            )
-        )
 
     checkpoint("Execute Copy Actions")
     for reference, actions in sorted(all_copy_actions.items()):
@@ -867,106 +787,219 @@ def windeployqt_list_source(
     return paths
 
 
-def configure_python_library(configuration):
-    # The Designer and QML plugins load the Python library by the name in
-    # PyQt-builder's py-pylib-shlib option.  It defaults to an absolute path on
-    # the build machine, such as /usr/local/lib/libpython3.14 in the
-    # python:3.x-bookworm images, which other Python installs don't have.
-    #
-    # On Linux use the library's soname instead.  The plugins also link against
-    # libpython, so the dynamic loader has already found and loaded it under
-    # that name, using LD_LIBRARY_PATH from create_environment() or the system
-    # search path, by the time the plugin loads it again by name.
-    #
-    # On macOS use LIBDIR's libpython3.X.dylib, such as
-    # /Library/Frameworks/Python.framework/Versions/3.14/lib/libpython3.14.dylib
-    # from actions/setup-python.  relink_python_library() points the plugins'
-    # link at the same path.  The absolute path keeps python.org framework
-    # Pythons working on their own, and dyld looks for its file name,
-    # libpython3.14.dylib, in the DYLD_LIBRARY_PATH from create_environment()
-    # first, which finds the library of any other Python with one, such as
-    # Homebrew's or uv's.
-    if configuration.platform == "linux":
-        if not sysconfig.get_config_var("Py_ENABLE_SHARED"):
-            raise Exception(
-                "The PyQt plugins need a Python built with a shared library",
-            )
-
-        shlib = sysconfig.get_config_var("INSTSONAME")
-    elif configuration.platform == "darwin":
-        shlib = darwin_python_library()
-        if not os.path.exists(shlib):
-            raise Exception(
-                f"The PyQt plugins need a Python with a shared library at {shlib}",
-            )
-    else:
-        return
-
-    pyproject_path = configuration.pyqt_source_path / "pyproject.toml"
-    pyproject = pyproject_path.read_text()
-
-    section = "[tool.sip.project]"
-    if section in pyproject:
-        raise Exception(
-            f"{pyproject_path} already has {section}, add the option to it",
-        )
-
-    pyproject_path.write_text(
-        f'{pyproject}\n{section}\npy-pylib-shlib = "{shlib}"\n',
-    )
+# The subdirectory of each plugin's directory with the loader the shim loads.
+loader_directory = "loaders"
 
 
-def darwin_python_library():
-    return os.path.join(
-        sysconfig.get_config_var("LIBDIR"),
-        f"libpython{sysconfig.get_config_var('LDVERSION')}.dylib",
-    )
-
-
-def relink_python_library(configuration, build_path):
-    # The plugins link libpython by the install name it was built with, which
-    # for python.org framework Pythons is the framework's
-    # /Library/Frameworks/Python.framework/Versions/3.14/Python.  dyld can't
-    # find a file named Python anywhere else, so link LIBDIR's
-    # libpython3.14.dylib instead.  See configure_python_library().
-    if configuration.platform != "darwin":
-        return
-
-    library = darwin_python_library()
-    process = report_and_check_call(
-        command=["otool", "-D", library],
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    [*_, install_name] = process.stdout.split()
-
+def plugin_targets(configuration):
+    # The plugin loaders' directories in the PyQt source and their file names.
     major = configuration.pyqt_major
-    for plugin in [
-        build_path / "designer" / f"libpyqt{major}.dylib",
-        build_path / "qmlscene" / f"libpyqt{major}qmlplugin.dylib",
-    ]:
-        if install_name != library:
-            report_and_check_call(
-                command=["install_name_tool", "-change", install_name, library, plugin],
+    return {
+        "designer": f"pyqt{major}",
+        "qmlscene": f"pyqt{major}qmlplugin",
+    }
+
+
+def shared_library_name(configuration, target):
+    suffix = ".dylib" if configuration.platform == "darwin" else ".so"
+    return f"lib{target}{suffix}"
+
+
+def substitute(pattern, replacement, text, path):
+    new_text, count = re.subn(pattern, replacement, text)
+    if count != 1:
+        raise Exception(f"expected one match for {pattern!r} in {path}, found {count}")
+
+    return new_text
+
+
+# Added to each loader.  PyUnicode_FromKindAndData() isn't in the limited API.
+from_qstring_source = """
+#include <QPointer>
+#include <QString>
+
+// Added by pyqt-plugins in place of PyUnicode_FromKindAndData(), which isn't
+// in Python's limited API.
+static PyObject *pyqt_plugins_from_qstring(const QString &s)
+{
+    int byteorder = (Q_BYTE_ORDER == Q_LITTLE_ENDIAN) ? -1 : 1;
+
+    return PyUnicode_DecodeUTF16(reinterpret_cast<const char *>(s.utf16()),
+            s.length() * 2, "surrogatepass", &byteorder);
+}
+"""
+
+# Added to each loader on Linux and macOS, where the shim creates the plugin
+# object with it.
+create_source = """
+// Added by pyqt-plugins.  The shim plugin creates the plugin object with this.
+extern "C" Q_DECL_EXPORT QObject *pyqt_plugins_create()
+{{
+    static QPointer<QObject> instance;
+
+    if (!instance)
+        instance = new {class_name};
+
+    return instance;
+}}
+"""
+
+
+def patch_loaders(configuration):
+    # Build PyQt's Designer and QML plugin loaders with Python's limited API,
+    # so that one build works with every Python.
+    #
+    # On Windows the loaders then link python3.dll, which forwards to the
+    # running Python's DLL.  Linux and macOS have no such library, so the
+    # loaders aren't linked against a Python library at all.  They are no
+    # longer Qt plugins, and a shim plugin from build_shims(), which has the
+    # loader's metadata, makes sure the process has Python's symbols, loads
+    # the loader and calls its pyqt_plugins_create().
+    #
+    # Returns each loader's plugin class name and interface ID.
+    plugins = {}
+
+    for name, target in plugin_targets(configuration).items():
+        directory = configuration.pyqt_source_path / name
+        source_path = directory / "pluginloader.cpp"
+        header_path = directory / "pluginloader.h"
+        project_path = directory / f"{name}.pro-in"
+
+        source = source_path.read_text()
+        header = header_path.read_text()
+        project = project_path.read_text()
+
+        match = re.search(
+            r'class (\w+)[^{;]*\{[^}]*?Q_PLUGIN_METADATA\(IID "([^"]+)"\)',
+            header,
+        )
+        if match is None:
+            raise Exception(f"no plugin class found in {header_path}")
+        class_name, iid = match.groups()
+        plugins[name] = (class_name, iid)
+
+        # PyConfig isn't in the limited API.  Initialize Python the older way,
+        # as PyQt5's loaders still do.
+        if "PyConfig" in source:
+            source = substitute(
+                r"PyConfig py_config;\n\s*PyConfig_InitPythonConfig\(&py_config\);\n",
+                "",
+                source,
+                source_path,
             )
-            # Changing the file invalidates its ad-hoc signature, and arm64
-            # macOS won't load it unsigned.
-            report_and_check_call(
-                command=["codesign", "--force", "--sign", "-", plugin]
+            source = substitute(
+                r"py_config\.program_name = venv_wc;",
+                "Py_SetProgramName(venv_wc);",
+                source,
+                source_path,
+            )
+            source = substitute(
+                r"PyStatus status = Py_InitializeFromConfig\(&py_config\);\s*"
+                r"if \(PyStatus_Exception\(status\)\)\s*return;\s*"
+                r"PyConfig_Clear\(&py_config\);",
+                "Py_Initialize();",
+                source,
+                source_path,
             )
 
-        process = report_and_check_call(
-            command=["otool", "-L", plugin],
-            stdout=subprocess.PIPE,
-            text=True,
+        source = substitute(
+            r"PyUnicode_FromKindAndData\(PyUnicode_2BYTE_KIND,\s*(\w+)\.constData\(\),"
+            r"\s*\1\.length\(\)\)",
+            r"pyqt_plugins_from_qstring(\1)",
+            source,
+            source_path,
         )
-        links = [line.split()[0] for line in process.stdout.splitlines()[1:]]
-        if library not in links:
-            raise Exception(f"{plugin} doesn't link {library}: {links}")
+        source = substitute(
+            r'#include "pluginloader.h"\n',
+            lambda match: match.group(0) + from_qstring_source,
+            source,
+            source_path,
+        )
+
+        project += "\nDEFINES += Py_LIMITED_API=0x030B0000\n"
+
+        if configuration.platform != "win32":
+            header = substitute(
+                r"\n\s*Q_PLUGIN_METADATA\(IID \"[^\"]+\"\)",
+                "",
+                header,
+                header_path,
+            )
+            source += create_source.format(class_name=class_name)
+
+            # The shim has loaded the library named by PYQT_PLUGINS_LIBPYTHON,
+            # unless Python was already loaded, in which case this isn't
+            # reached.
+            source = substitute(
+                r"QLibrary library\(PYTHON_LIB\);",
+                'QLibrary library(QString::fromLocal8Bit(qgetenv("PYQT_PLUGINS_LIBPYTHON")));',
+                source,
+                source_path,
+            )
+            project = substitute(
+                r"\nLIBS\s*\+= @PYLINK@\n", "\n", project, project_path
+            )
+            project = substitute(
+                r"\nDEFINES\s*\+= PYTHON_LIB=.*\n", "\n", project, project_path
+            )
+            project = substitute(
+                rf"\nTARGET\s*= {target}\n",
+                f"\nTARGET = {target}-loader\n",
+                project,
+                project_path,
+            )
+            if configuration.platform == "darwin":
+                # Python's symbols are found when the shim loads the loader.
+                project += "QMAKE_LFLAGS += -undefined dynamic_lookup\n"
+
+        source_path.write_text(source)
+        header_path.write_text(header)
+        project_path.write_text(project)
+
+    return plugins
+
+
+def build_shims(configuration, qt_paths, build_path, plugins, make):
+    # Build the shim plugin for each loader.  See patch_loaders() and
+    # shim/shim.cpp.in.
+    template = pathlib.Path(__file__).parent.joinpath("shim", "shim.cpp.in").read_text()
+
+    for name, target in plugin_targets(configuration).items():
+        class_name, iid = plugins[name]
+        loader_name = shared_library_name(configuration, f"{target}-loader")
+
+        source = (
+            template.replace("@CLASS@", class_name)
+            .replace("@IID@", iid)
+            .replace("@LOADER@", f"{loader_directory}/{loader_name}")
+        )
+        if re.search(r"@[A-Z]+@", source):
+            raise Exception("the shim template has unknown placeholders")
+
+        directory = build_path / "shims" / name
+        directory.mkdir(parents=True)
+        directory.joinpath("shim.cpp").write_text(source)
+        directory.joinpath("shim.pro").write_text(
+            "\n".join(
+                [
+                    "CONFIG += plugin release warn_on",
+                    "QT = core",
+                    "TEMPLATE = lib",
+                    f"TARGET = {target}",
+                    "SOURCES = shim.cpp",
+                    "",
+                ]
+            )
+        )
+
+        report_and_check_call(
+            command=[fspath(qt_paths.qmake), "shim.pro"], cwd=directory
+        )
+        report_and_check_call(command=make, cwd=directory)
 
 
 def build_pyqt(configuration, qt_paths):
-    configure_python_library(configuration)
+    plugins = patch_loaders(configuration)
 
     sip_module_path = configuration.pyqt_source_path / "sip"
     module_names = [path.name for path in sip_module_path.iterdir() if path.is_dir()]
@@ -1012,7 +1045,8 @@ def build_pyqt(configuration, qt_paths):
         cwd=fspath(build_path),
     )
 
-    relink_python_library(configuration, build_path)
+    if configuration.platform != "win32":
+        build_shims(configuration, qt_paths, build_path, plugins, make=command)
 
     return build_path
 

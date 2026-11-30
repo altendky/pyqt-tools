@@ -48,7 +48,7 @@ every Python version and platform below.
      - 5.15.11
      - 6.12.1
    * - Python
-     - 3.11 to 3.14
+     - 3.11 to 3.15
      - 3.11 to 3.15
    * - Linux x86_64
      - yes
@@ -69,9 +69,6 @@ every Python version and platform below.
 The exceptions:
 
 - Qt 5.15.2 has no Linux aarch64 or macOS arm64 builds.
-- PyQt5 5.15.11 doesn't build for Python 3.15, so pyqt5-plugins and
-  pyqt5-tools aren't built or tested for it.  qt5-applications and qt5-tools
-  are, since they don't use PyQt.
 - On Linux aarch64, PyQt6's wheels need glibc 2.39 or newer, as in Debian 13
   or Ubuntu 24.04.
 - The macOS Qt 6 qt6-applications wheel is universal, covering both
@@ -101,7 +98,10 @@ On Linux the Designer and QML plugins load Python's shared library,
 ``libpython3.X.so.1.0``, so they don't work with a Python built without one.
 Debian and Ubuntu provide it for their Pythons in the ``libpython3.X`` package.
 On macOS they likewise need ``libpython3.X.dylib`` in the Python's ``LIBDIR``,
-which python.org, Homebrew and uv Pythons have.
+which python.org, Homebrew and uv Pythons have.  The ``pyqt6-tools`` commands
+tell the plugins which library to load with the ``PYQT_PLUGINS_LIBPYTHON``
+environment variable.  If you run Designer or another Qt program some other
+way, set it to the library's path yourself.
 
 .. _virtualenv: https://virtualenv.pypa.io/en/stable/
 .. _venv: https://docs.python.org/3/library/venv.html
@@ -132,8 +132,9 @@ custom widgets written in Python or QML to load Python plugins.  It adds:
   ``--test-qml-example``.
 
 Using any of these options without the extra exits with an error saying to
-install it.  pyqt6-plugins is built for each Python version, so the extra may
-not be available yet for a new Python release even when pyqt6-tools is.
+install it.  pyqt6-plugins uses only Python's limited API, so one wheel per
+platform serves Python 3.11 and later, including Python versions released
+after it.
 
 Note:
     As of pyqt6-tools v3 the package has been broken down into four pieces.
@@ -223,9 +224,11 @@ QML Plugin
 
 The QML plugin is included with the ``plugins`` extra.  In the future a tool
 may be provided to handle copying of the plugin to each directory where it is
-needed.  For now this must be done manually.
-
-``site-packages/pyqt6_tools/Qt/bin/plugins/pyqt6qmlplugin.dll``
+needed.  For now this must be done manually.  On Windows copy
+``site-packages/pyqt6_plugins/Qt/plugins/pyqt6qmlplugin.dll``.  On Linux and
+macOS copy ``libpyqt6qmlplugin.so``, or ``libpyqt6qmlplugin.dylib`` on macOS,
+from ``site-packages/pyqt6_plugins/Qt/plugins/`` along with the ``loaders``
+directory beside it.
 
 QML Scene
 =========

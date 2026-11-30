@@ -400,17 +400,17 @@ jobs:
         run: python -m pytest --capture=no --verbose --pyargs qt${{ matrix.qt.major }}_tools.tests
 
   pyqt-plugins-build:
-    name: pyqt-plugins build ${{ matrix.platform.name }} Python ${{ matrix.python }} PyQt ${{ matrix.qt.pyqt }}
+    # The plugins use Python's limited API, so one build serves every Python.
+    name: pyqt-plugins build ${{ matrix.platform.name }} PyQt ${{ matrix.qt.pyqt }}
     needs: config
     runs-on: ${{ matrix.platform.runs-on }}
-    container: ${{ matrix.platform.container && format(matrix.platform.container, matrix.python) || '' }}
+    container: ${{ matrix.platform.container && format(matrix.platform.container, needs.config.outputs.build_python) || '' }}
     strategy:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.config.outputs.platforms) }}
-        exclude: ${{ fromJSON(needs.config.outputs.pyqt_exclude) }}
+        exclude: ${{ fromJSON(needs.config.outputs.exclude) }}
         qt: ${{ fromJSON(needs.config.outputs.qt) }}
-        python: ${{ fromJSON(needs.config.outputs.python) }}
     env:
       QT_VERSION: ${{ matrix.qt.qt }}
       PYQT_VERSION: ${{ matrix.qt.pyqt }}
@@ -423,10 +423,10 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform.name }}
           PLATFORM_JSON: ${{ toJSON(matrix.platform) }}
-          PYTHON: ${{ matrix.python }}
+          BUILD_PYTHON: ${{ needs.config.outputs.build_python }}
         run: |
-          build=$(printf '%s\n' "$PLATFORM_JSON" | bash .github/scripts/build_hash.sh pyqt-plugins-build)
-          echo "key=${CACHE_VERSION}-${PLATFORM}-py${PYTHON}-qt${QT_VERSION}-pyqt${PYQT_VERSION}-${build}-${{ hashFiles('packages/pyqt-plugins/**', '.github/scripts/platform_tag.py', '.github/scripts/build_hash.sh') }}" >> "$GITHUB_OUTPUT"
+          build=$(printf '%s\n' "$PLATFORM_JSON" "$BUILD_PYTHON" | bash .github/scripts/build_hash.sh pyqt-plugins-build)
+          echo "key=${CACHE_VERSION}-${PLATFORM}-qt${QT_VERSION}-pyqt${PYQT_VERSION}-${build}-${{ hashFiles('packages/pyqt-plugins/**', '.github/scripts/platform_tag.py', '.github/scripts/build_hash.sh') }}" >> "$GITHUB_OUTPUT"
       - id: cache
         if: github.ref_type != 'tag'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -436,7 +436,7 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup
         with:
-          python-version: ${{ matrix.python }}
+          python-version: ${{ needs.config.outputs.build_python }}
       - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
         uses: TheMrMilchmann/setup-msvc-dev@b01428496a7be6ea8716337c299ffccc9fadc0c8 # v4.1.1
         with:
@@ -478,7 +478,7 @@ jobs:
           key: ${{ steps.key.outputs.key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pyqt-plugins-${{ matrix.platform.name }}-py${{ matrix.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
+          name: pyqt-plugins-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: packages/pyqt-plugins/dist/*.whl
           if-no-files-found: error
 
@@ -523,7 +523,7 @@ jobs:
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pyqt-plugins-${{ matrix.platform.name }}-py${{ matrix.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
+          name: pyqt-plugins-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
       - name: Install
         run: |
@@ -613,7 +613,7 @@ jobs:
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pyqt-plugins-${{ matrix.other.platform }}-py${{ matrix.other.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
+          name: pyqt-plugins-${{ matrix.other.platform }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
       - name: Install
         run: |
@@ -716,7 +716,7 @@ jobs:
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pyqt-plugins-${{ matrix.platform.name }}-py${{ matrix.python }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
+          name: pyqt-plugins-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

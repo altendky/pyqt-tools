@@ -94,12 +94,7 @@ setuptools.setup(
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
-        # PyQt5 doesn't build on Python 3.15.
-        *(
-            ["Programming Language :: Python :: 3.15"]
-            if qt_major_version != "5"
-            else []
-        ),
+        "Programming Language :: Python :: 3.15",
         "Topic :: Software Development",
         "Topic :: Utilities",
     ],
@@ -112,6 +107,9 @@ setuptools.setup(
     package_dir={import_name: "src/pyqt_plugins"},
     version=pyqt_plugins_version,
     include_package_data=True,
+    # The plugins use only Python's limited API, so one wheel serves 3.11 and
+    # later.
+    options={"bdist_wheel": {"py_limited_api": "cp311"}},
     python_requires=">=3.11",
     install_requires=[
         "click",
