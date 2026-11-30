@@ -10,9 +10,8 @@ the old binary installers. This package aims to provide those in a separate
 package which is useful for developers while the official PyQt6 wheels stay
 focused on fulfilling the dependencies of PyQt6 applications.
 
-Both Windows and Linux are supported.  Adjust paths etc accordingly if applying
-the explanations below in Linux rather than Windows.  macOS support is
-incomplete but see `issue #12`_ if you want to discuss it.
+The explanations below use Windows paths.  Adjust them accordingly on Linux
+and macOS.
 
 .. |PyPI| image:: https://img.shields.io/pypi/v/pyqt6-tools.svg
    :alt: PyPI version
@@ -27,6 +26,60 @@ incomplete but see `issue #12`_ if you want to discuss it.
    :target: https://github.com/altendky/pyqt-tools
 
 .. _`issue #12`: https://github.com/altendky/pyqt-tools/issues/12
+
+-------
+Support
+-------
+
+Each release is built for one Qt and PyQt version of each major version, for
+every Python version and platform below.
+
+.. list-table::
+   :header-rows: 1
+   :stub-columns: 1
+
+   * -
+     - Qt 5
+     - Qt 6
+   * - Qt
+     - 5.15.2
+     - 6.12.1
+   * - PyQt
+     - 5.15.11
+     - 6.12.1
+   * - Python
+     - 3.11 to 3.14
+     - 3.11 to 3.15
+   * - Linux x86_64
+     - yes
+     - yes
+   * - Linux aarch64
+     - no
+     - yes
+   * - Windows x86_64
+     - yes
+     - yes
+   * - macOS x86_64
+     - yes
+     - yes
+   * - macOS arm64
+     - no
+     - yes
+
+The exceptions:
+
+- Qt 5.15.2 has no Linux aarch64 or macOS arm64 builds.
+- PyQt5 5.15.11 doesn't build for Python 3.15, so pyqt5-plugins and
+  pyqt5-tools aren't built or tested for it.  qt5-applications and qt5-tools
+  are, since they don't use PyQt.
+- On Linux aarch64, PyQt6's wheels need glibc 2.39 or newer, as in Debian 13
+  or Ubuntu 24.04.
+- The macOS Qt 6 qt6-applications wheel is universal, covering both
+  architectures.
+
+Not supported: 32-bit and arm64 Windows, musl-based Linux such as Alpine,
+PyPy, free-threaded Python builds, and Python before 3.11.  Older Qt and PyQt
+versions are only available from earlier releases on PyPI.
 
 ------------
 Installation
