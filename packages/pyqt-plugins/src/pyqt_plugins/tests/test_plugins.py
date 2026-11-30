@@ -214,6 +214,46 @@ def test_qmlscene_paints_test_item(tmp_path, environment):
     reason="accepting failure until we figure out the problem",
     strict=True,
 )
+def test_qmlscene_initializes_engine(tmp_path, environment):
+    file_path = tmp_path / "roo"
+    environment[pyqt_plugins.examples.exampleqmlitem.engine_test_path_env_var] = fspath(
+        file_path
+    )
+
+    qml_example_path = pyqt_plugins.utilities.fspath(
+        pathlib.Path(pyqt_plugins.examples.__file__).parent / "qmlapp.qml"
+    )
+
+    pyqt_plugins.utilities.print_environment_variables(environment, *vars_to_print)
+
+    command_elements = qt_tools.create_command_elements(
+        name="qmlscene",
+        sys_platform=sys.platform,
+    )
+
+    contents = run_for_file(
+        [
+            *command_elements,
+            fspath(qml_example_path),
+        ],
+        env=environment,
+        file_path=file_path,
+    )
+
+    assert contents == pyqt_plugins.examples.exampleqmlitem.engine_test_file_contents
+
+
+# https://www.riverbankcomputing.com/pipermail/pyqt/2021-May/043916.html
+@pytest.mark.skipif(
+    (6,) <= version <= (6, 1, 0),
+    reason=f"QML not supported for v6 through v6.1.0: {string_version}",
+)
+# https://github.com/altendky/pyqt-tools/issues/110#issuecomment-1483673605
+@pytest.mark.xfail(
+    version[0] == 5 and sys.platform == "win32" and sys.version_info[:2] >= (3, 11),
+    reason="accepting failure until we figure out the problem",
+    strict=True,
+)
 def test_qmltestrunner_paints_test_item(tmp_path, environment):
     file_path = tmp_path / "piglet"
     environment[pyqt_plugins.examples.exampleqmlitem.test_path_env_var] = fspath(

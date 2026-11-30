@@ -10,6 +10,10 @@ test_path_env_var = f"PYQT{major}TOOLS_TEST_PATH"
 test_file_contents = b"jagular"
 write_for_test = test_path_env_var in os.environ
 
+# Written by ExampleQmlItemPlugin.initializeEngine().
+engine_test_path_env_var = f"PYQT{major}TOOLS_TEST_ENGINE_PATH"
+engine_test_file_contents = b"heffalump"
+
 
 class ExampleQmlItem(QtQuick.QQuickPaintedItem):
     def __init__(self, *args, **kwargs):
