@@ -1,6 +1,7 @@
 import os
 import pathlib
 import subprocess
+import sys
 import sysconfig
 
 import pytest
@@ -33,6 +34,15 @@ def import_it(*segments):
 qt_tools = import_it("qt_tools")
 
 
+def test_environment_without_empty_entries():
+    # An empty entry would search the current directory.
+    environment = qt_tools.create_environment(reference={})
+
+    for name in ["LD_LIBRARY_PATH", "PATH"]:
+        if name in environment:
+            assert "" not in environment[name].split(os.pathsep)
+
+
 def test_designer():
     environment = qt_tools.create_environment()
 
@@ -44,6 +54,28 @@ def test_designer():
             ],
             check=True,
             env={**environment, "QT_DEBUG_PLUGINS": "1"},
+            timeout=10,
+        )
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="LD_LIBRARY_PATH is for Linux")
+def test_designer_with_other_qt_in_library_path(tmp_path):
+    # LD_LIBRARY_PATH is searched before Designer's RUNPATH.  An unloadable Qt
+    # there stops Designer unless the bundled Qt is searched first.
+    tmp_path.joinpath(f"libQt{major}Core.so.{major}").touch()
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        subprocess.run(
+            [
+                fspath(scripts_path.joinpath(f"qt{major}-tools")),
+                "designer",
+            ],
+            check=True,
+            env={
+                **qt_tools.create_environment(),
+                "LD_LIBRARY_PATH": fspath(tmp_path),
+                "QT_DEBUG_PLUGINS": "1",
+            },
             timeout=10,
         )
 

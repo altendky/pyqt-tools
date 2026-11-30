@@ -43,7 +43,9 @@ def application_path(name):
 
 
 def _add_to_env_var_path_list(environment, name, before, after):
-    return {name: os.pathsep.join((*before, environment.get(name, ""), *after))}
+    # An empty entry would search the current directory.
+    entries = [*before, environment.get(name, ""), *after]
+    return {name: os.pathsep.join(entry for entry in entries if entry != "")}
 
 
 def create_environment(reference=None):
@@ -52,13 +54,16 @@ def create_environment(reference=None):
 
     environment = dict(reference)
 
-    if sys.platform in ["linux", "darwin"]:
+    if sys.platform == "linux":
+        # The applications find the bundled Qt through their RUNPATH, but
+        # LD_LIBRARY_PATH is searched first.  Keep a Qt found there, such as
+        # one in the Python LIBDIR that pyqt-plugins adds, from being loaded.
         environment.update(
             _add_to_env_var_path_list(
                 environment=environment,
                 name="LD_LIBRARY_PATH",
-                before=[""],
-                after=[sysconfig.get_config_var("LIBDIR")],
+                before=[fspath(bin_path().parent.joinpath("lib"))],
+                after=[],
             )
         )
     if sys.platform == "win32":
@@ -66,7 +71,7 @@ def create_environment(reference=None):
             _add_to_env_var_path_list(
                 environment=environment,
                 name="PATH",
-                before=[""],
+                before=[],
                 after=[sysconfig.get_path("scripts")],
             )
         )

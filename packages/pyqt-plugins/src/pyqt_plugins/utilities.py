@@ -39,7 +39,11 @@ diagnostic_variables_to_print = [
 
 
 def add_to_env_var_path_list(env, name, before, after):
-    return {name: os.pathsep.join((*before, env.get(name, ""), *after))}
+    # Leave out the existing value when it is empty, since an empty entry
+    # would search the current directory.  Callers add one explicitly if
+    # they want it.
+    existing = [value] if (value := env.get(name, "")) != "" else []
+    return {name: os.pathsep.join((*before, *existing, *after))}
 
 
 def print_environment_variables(env, *variables):
