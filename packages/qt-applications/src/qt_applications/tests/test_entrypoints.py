@@ -8,6 +8,10 @@ import sysconfig
 import pytest
 
 major = int(importlib.metadata.version(__name__.partition(".")[0]).partition(".")[0])
+qt_version = tuple(
+    int(segment)
+    for segment in importlib.metadata.version(__name__.partition(".")[0]).split(".")[:3]
+)
 
 
 m = {
@@ -113,6 +117,19 @@ def test_build_tool_runs(name):
     )
 
     assert name in completed_process.stdout
+
+
+@pytest.mark.skipif(qt_version < (6, 8), reason="qt.conf placeholders need Qt 6.8")
+def test_qt_conf_names_library_executables_variable():
+    if sys.platform == "darwin":
+        path = qt_applications._application_path("designer").joinpath(
+            "Contents", "Resources", "qt.conf"
+        )
+    else:
+        path = qt_applications._bin.joinpath("qt.conf")
+
+    variable = qt_applications._library_executables_variable
+    assert f"LibraryExecutables = $({variable})" in path.read_text(encoding="utf-8")
 
 
 # TODO: hangs on GHA
