@@ -1,3 +1,4 @@
+import importlib.metadata
 import importlib.util
 import os
 import pathlib
@@ -145,6 +146,13 @@ def main():
 def uic_script_path():
     name = maybe_extension(f"pyqt{major}-tools-uic")
 
+    # The installed files include the scripts, wherever they went.
+    for file in importlib.metadata.distribution(f"pyqt{major}-tools").files or []:
+        if file.name == name:
+            path = pathlib.Path(file.locate())
+            if path.exists():
+                return path
+
     for scheme in [
         sysconfig.get_default_scheme(),
         sysconfig.get_preferred_scheme("user"),
@@ -172,7 +180,23 @@ def provide_uic(env, directory):
         )
         return
 
-    shutil.copy(src=script_path, dst=directory.joinpath(maybe_extension("uic")))
+    uic_path = directory.joinpath(maybe_extension("uic"))
+    shutil.copy(src=script_path, dst=uic_path)
+
+    # Designer doesn't try Qt's own uic if this one fails to start, such as
+    # when the temporary directory doesn't allow running programs.
+    try:
+        subprocess.run(
+            [os.fspath(uic_path), "-g", "python", "--version"],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"{uic_path} could not be run, View Python Code will show PySide code")
+        print(f"    {type(e).__name__}: {e}")
+        return
+
     env[variable] = os.fspath(directory)
     print_environment_variables(env, variable)
 
@@ -194,10 +218,15 @@ def installuic():
     uic_path = bin_path.joinpath(maybe_extension("uic"))
     qt_uic_path = bin_path.joinpath(maybe_extension(uic.qt_uic_name))
 
-    # Keep Qt's uic for everything other than Python code, unless an earlier
-    # run already did.
-    if not qt_uic_path.exists():
+    # Keep Qt's uic for everything other than Python code.  An earlier run may
+    # already have, and the original installuic replaced it with pyuic.
+    if uic.is_qt_uic(uic_path):
         uic_path.replace(qt_uic_path)
+    elif not qt_uic_path.exists():
+        raise click.ClickException(
+            f"{uic_path} is not Qt's uic.  Reinstall qt{major}-applications, such"
+            f" as with: pip install --force-reinstall qt{major}-applications"
+        )
 
     shutil.copy(src=script_path, dst=uic_path)
 
