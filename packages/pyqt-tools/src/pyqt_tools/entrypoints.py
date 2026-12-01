@@ -29,8 +29,6 @@ else:
 plugins_requirement = f"pyqt{major}-tools[plugins]"
 
 
-here = pathlib.Path(__file__).parent
-
 if pyqt_plugins is None:
     example_path = None
     bad_path = None
@@ -312,7 +310,7 @@ def qmlscene(
         extras.append("--help")
 
     if run_qml_example:
-        qml2_import_paths = (*qml2_import_paths, os.fspath(here))
+        qml2_import_paths = (*qml2_import_paths, os.fspath(pyqt_plugins.root))
         extras.append(
             os.fspath(
                 pathlib.Path(pyqt_plugins.examples.__file__).parent / "qmlapp.qml"
@@ -375,7 +373,7 @@ def qmltestrunner(
         extras.append("--help")
 
     if test_qml_example:
-        qml2_import_paths = (*qml2_import_paths, os.fspath(here))
+        qml2_import_paths = (*qml2_import_paths, os.fspath(pyqt_plugins.root))
         extras.extend(
             [
                 "-input",
