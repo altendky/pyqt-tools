@@ -205,14 +205,15 @@ Unknown arguments are passed through to the original Qt Designer program.
                                       Set QT_DEBUG_PLUGINS=1
       --help                          Show this message and exit.
 
-If you want to view the generated code from within Designer, you can
-run ``Scripts/pyqt6-tools.exe installuic`` and it will copy ``pyuic6.exe``
-such that Designer will use it and show you generated Python code.  Note that
-this will enable viewing using the C++ menu item while the Python menu item
-will be broken.  Without having made this adjustment, the C++ option shows
-C++ code while the Python option shows PySide2 code.  ``pyqt6`` must already
-be installed or this script will be unable to find the original ``pyuic6.exe``
-to copy.
+When Designer is started with ``pyqt6-tools designer``, its View Python Code
+menu item shows PyQt code rather than PySide code.  Designer then runs
+``pyqt6-tools-uic``, which uses ``pyuic6`` for Python code and passes anything
+else on to Qt's ``uic``, so View C++ Code still works.
+
+With Qt 5, run ``pyqt5-tools installuic`` once instead.  It keeps Qt's ``uic``
+as ``qt-uic`` and puts ``pyqt5-tools-uic`` in its place, so this works however
+Designer is started.  Run it again after reinstalling or upgrading
+``qt5-applications``.
 
 With the ``plugins`` extra, in addition to the standard features of the
 official Designer plugin, this provides an exception dialog for your widget's

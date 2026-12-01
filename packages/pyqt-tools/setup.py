@@ -113,6 +113,7 @@ setuptools.setup(
     entry_points={
         "console_scripts": [
             f"pyqt{pyqt_major_version}-tools = pyqt{pyqt_major_version}_tools.entrypoints:main",
+            f"pyqt{pyqt_major_version}-tools-uic = pyqt{pyqt_major_version}_tools.uic:main",
         ],
         "gui_scripts": [
             f"pyqt{pyqt_major_version}-toolsw = pyqt{pyqt_major_version}_tools.entrypoints:main",

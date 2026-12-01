@@ -1,3 +1,4 @@
+import importlib.metadata
 import importlib.util
 import os
 import pathlib
@@ -5,13 +6,15 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tempfile
 
 import click
 import dotenv
 
-from . import _import_it, major
+from . import _import_it, major, uic
 
 PyQt = _import_it("PyQt")
+qt_applications = _import_it("qt_applications")
 qt_tools = _import_it("qt_tools")
 
 # pyqt-plugins is only installed with the plugins extra.
@@ -46,11 +49,7 @@ else:
 
 pyqt_root = pathlib.Path(PyQt.__file__).parent
 
-maybe_extension = {
-    "linux": lambda name: name,
-    "win32": lambda name: f"{name}.exe",
-    "darwin": lambda name: name,
-}[sys.platform]
+maybe_extension = uic.maybe_extension
 
 
 diagnostic_variables_to_print = [
@@ -144,19 +143,92 @@ def main():
     pass
 
 
+def uic_script_path():
+    name = maybe_extension(f"pyqt{major}-tools-uic")
+
+    # The installed files include the scripts, wherever they went.
+    for file in importlib.metadata.distribution(f"pyqt{major}-tools").files or []:
+        if file.name == name:
+            path = pathlib.Path(file.locate())
+            if path.exists():
+                return path
+
+    for scheme in [
+        sysconfig.get_default_scheme(),
+        sysconfig.get_preferred_scheme("user"),
+    ]:
+        path = pathlib.Path(sysconfig.get_path("scripts", scheme)).joinpath(name)
+        if path.exists():
+            return path
+
+    return None
+
+
+def provide_uic(env, directory):
+    """Have Designer's View Python Code use PyQt's uic, with Qt 6.8 and later."""
+    variable = getattr(qt_applications, "_library_executables_variable", None)
+
+    # Qt 5's Designer only looks for uic next to itself, see installuic.  Older
+    # qt-applications have no qt.conf to name the directory with.
+    if major < 6 or variable is None:
+        return
+
+    script_path = uic_script_path()
+    if script_path is None:
+        print(
+            f"pyqt{major}-tools-uic not found, View Python Code will show PySide code"
+        )
+        return
+
+    uic_path = directory.joinpath(maybe_extension("uic"))
+    shutil.copy(src=script_path, dst=uic_path)
+
+    # Designer doesn't try Qt's own uic if this one fails to start, such as
+    # when the temporary directory doesn't allow running programs.
+    try:
+        subprocess.run(
+            [os.fspath(uic_path), "-g", "python", "--version"],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"{uic_path} could not be run, View Python Code will show PySide code")
+        print(f"    {type(e).__name__}: {e}")
+        return
+
+    env[variable] = os.fspath(directory)
+    print_environment_variables(env, variable)
+
+
 @main.command()
 def installuic():
-    destination = qt_tools.bin_path()
-    scripts_path = pathlib.Path(sysconfig.get_path("scripts"))
+    if major >= 6:
+        print(
+            f"Not needed with Qt 6, pyqt{major}-tools designer has Designer use"
+            f" pyqt{major}-tools-uic for View Python Code."
+        )
+        return
 
-    shutil.copy(
-        src=os.fspath(
-            scripts_path.joinpath(maybe_extension(f"pyuic{major}")),
-        ),
-        dst=os.fspath(
-            destination.joinpath(maybe_extension("uic")),
-        ),
-    )
+    script_path = uic_script_path()
+    if script_path is None:
+        raise click.ClickException(f"pyqt{major}-tools-uic not found")
+
+    bin_path = qt_tools.bin_path()
+    uic_path = bin_path.joinpath(maybe_extension("uic"))
+    qt_uic_path = bin_path.joinpath(maybe_extension(uic.qt_uic_name))
+
+    # Keep Qt's uic for everything other than Python code.  An earlier run may
+    # already have, and the original installuic replaced it with pyuic.
+    if uic.is_qt_uic(uic_path):
+        uic_path.replace(qt_uic_path)
+    elif not qt_uic_path.exists():
+        raise click.ClickException(
+            f"{uic_path} is not Qt's uic.  Reinstall qt{major}-applications, such"
+            f" as with: pip install --force-reinstall qt{major}-applications"
+        )
+
+    shutil.copy(src=script_path, dst=uic_path)
 
 
 qt_debug_plugins_option = click.option(
@@ -258,7 +330,10 @@ def designer(
 
     command = [*command_elements, *extras, *ctx.args]
 
-    return subprocess.call(command, env=env)
+    with tempfile.TemporaryDirectory() as uic_directory:
+        provide_uic(env=env, directory=pathlib.Path(uic_directory))
+
+        return subprocess.call(command, env=env)
 
 
 qml2_import_path_option = click.option(

@@ -94,6 +94,9 @@ class Destinations:
 bits = int(platform.architecture()[0][0:2])
 machine = platform.machine()
 
+# Matches qt_applications._library_executables_variable.
+library_executables_variable = "QT_APPLICATIONS_LIBRARY_EXECUTABLES"
+
 # platform_names = {
 #     32: 'win32',
 #     64: 'win_amd64'
@@ -1129,11 +1132,52 @@ def build(configuration: Configuration):
         destinations.qt_bin: set(),
     }
 
+    # Designer runs the first uic it finds in the LibraryExecutables paths.
+    # Naming a directory in this variable puts it ahead of Qt's own, so that
+    # pyqt-tools can supply a uic that generates PyQt code.  qt.conf supports
+    # $(VARIABLE) placeholders in Qt 6.8 and later.
+    qt_version = tuple(int(s) for s in configuration.qt_version.split("."))
+    library_executables_line = (
+        f"LibraryExecutables = $({library_executables_variable})"
+        if qt_version >= (6, 8)
+        else None
+    )
+
+    if configuration.platform != "win32" and library_executables_line is not None:
+        lines = [
+            # Add to Qt's own paths rather than replacing them.
+            "[Config]",
+            "MergeQtConf = true",
+            "",
+            "[Paths]",
+            library_executables_line,
+        ]
+        qt_conf_root = configuration.build_path.joinpath("qt_conf")
+        if configuration.platform == "darwin":
+            # Designer reads qt.conf from its bundle's resources.
+            qt_conf_relative = pathlib.Path("Designer.app", "Contents", "Resources")
+        else:
+            qt_conf_relative = pathlib.Path()
+        qt_conf_source = qt_conf_root.joinpath(qt_conf_relative, "qt.conf")
+        qt_conf_source.parent.mkdir(parents=True, exist_ok=True)
+
+        with qt_conf_source.open("w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines))
+
+        all_copy_actions[destinations.qt_bin].add(
+            FileCopyAction.from_path(
+                source=qt_conf_source,
+                root=qt_conf_root,
+            )
+        )
+
     if configuration.platform == "win32":
         lines = [
             "[Paths]",
             "prefix = ../",
         ]
+        if library_executables_line is not None:
+            lines.append(library_executables_line)
         qt_conf_source = configuration.build_path.joinpath("qt.conf")
 
         with qt_conf_source.open("w", encoding="utf-8", newline="\n") as f:

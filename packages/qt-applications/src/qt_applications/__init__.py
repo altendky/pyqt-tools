@@ -30,6 +30,10 @@ _qt = _root.joinpath("Qt")
 _bin = _qt.joinpath("bin")
 _plugins = _root.joinpath("Qt", "plugins")
 
+# For Qt 6.8 and later, Designer looks for uic in the directory this names
+# before Qt's own.  See the qt.conf written by _build.py.
+_library_executables_variable = "QT_APPLICATIONS_LIBRARY_EXECUTABLES"
+
 
 def _application_names():
     return [*qt_applications._applications.application_paths.keys()]

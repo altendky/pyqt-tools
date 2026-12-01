@@ -9,7 +9,7 @@ import sysconfig
 import click.testing
 import pytest
 
-from .. import _import_it, entrypoints, major
+from .. import _import_it, entrypoints, major, uic
 
 qt_tools = _import_it("qt_tools")
 
@@ -67,6 +67,92 @@ def test_installuic_runs(executable_cmd):
         check=True,
         timeout=40,
     )
+
+
+ui_contents = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Form</class>
+ <widget class="QWidget" name="Form"/>
+ <resources/>
+ <connections/>
+</ui>
+"""
+
+
+@pytest.fixture(name="ui_path")
+def ui_path_fixture(tmp_path):
+    path = tmp_path / "form.ui"
+    path.write_text(ui_contents, encoding="utf-8")
+
+    return path
+
+
+def run_uic(path, *arguments):
+    # Capture the output, as on Windows without a console Qt otherwise shows
+    # some output in a message box and waits.
+    return subprocess.run(
+        [os.fspath(path), *arguments],
+        check=True,
+        env=qt_tools.create_environment(os.environ),
+        capture_output=True,
+        text=True,
+        timeout=40,
+    ).stdout
+
+
+uic_script_path = scripts_path.joinpath(uic.maybe_extension(f"pyqt{major}-tools-uic"))
+
+
+def test_uic_generates_pyqt_code_for_python(ui_path):
+    output = run_uic(uic_script_path, "-g", "python", os.fspath(ui_path))
+
+    assert f"from PyQt{major} import" in output
+
+
+def test_uic_passes_other_arguments_to_qt_uic(ui_path):
+    output = run_uic(uic_script_path, os.fspath(ui_path))
+
+    assert "QT_BEGIN_NAMESPACE" in output
+
+
+@pytest.mark.skipif(major >= 6, reason="Qt 6 Designer finds uic through qt.conf")
+def test_installed_uic(executable_cmd, ui_path):
+    # Twice, to check that a second run keeps Qt's uic.
+    for _ in range(2):
+        subprocess.run([*executable_cmd, "installuic"], check=True, timeout=40)
+
+    path = qt_tools.bin_path().joinpath(entrypoints.maybe_extension("uic"))
+
+    assert f"from PyQt{major} import" in run_uic(
+        path, "-g", "python", os.fspath(ui_path)
+    )
+    assert "QT_BEGIN_NAMESPACE" in run_uic(path, os.fspath(ui_path))
+
+
+@pytest.mark.skipif(major < 6, reason="Qt 5 Designer only looks next to itself")
+def test_designer_provides_uic(monkeypatch, tmp_path):
+    found = []
+
+    def call(command, env):
+        directory = pathlib.Path(
+            env[entrypoints.qt_applications._library_executables_variable]
+        )
+        found.append(directory.joinpath(uic.maybe_extension("uic")).is_file())
+        return 0
+
+    monkeypatch.setattr(subprocess, "call", call)
+    # Keep any .env file from being loaded.
+    monkeypatch.chdir(tmp_path)
+
+    result = click.testing.CliRunner().invoke(
+        entrypoints.main,
+        ["designer"],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == 0
+    assert found == [True]
 
 
 @without_plugins
