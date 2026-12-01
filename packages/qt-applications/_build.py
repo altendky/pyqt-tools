@@ -579,6 +579,14 @@ application_types_by_platform = {  # typing.Dict[str, typing.List[AnyApplication
 }
 
 
+def is_script(path: pathlib.Path) -> bool:
+    if not path.is_file():
+        return False
+
+    with path.open("rb") as f:
+        return f.read(2) == b"#!"
+
+
 @attr.s(frozen=True)
 class QtPaths:
     compiler = attr.ib()
@@ -622,17 +630,29 @@ class QtPaths:
         elif platform_ == "darwin":
             extras["lib_path"] = lib_path
 
+        # Qt 6 keeps tools such as uic and rcc in libexec on Linux and macOS.
+        libexec_path = compiler_path / "libexec"
+        application_directories = [
+            directory for directory in [bin_path, libexec_path] if directory.is_dir()
+        ]
         application_types = application_types_by_platform[platform_]
-        applications = list(
-            itertools.chain.from_iterable(
+        applications = [
+            application
+            for application in itertools.chain.from_iterable(
                 application_type.list_from_directory(
-                    directory=bin_path,
+                    directory=directory,
                     reference_path=compiler_path,
                     **extras,
                 )
+                for directory in application_directories
                 for application_type in application_types
             )
-        )
+            # libexec also has scripts for Qt's own build system.
+            if not (
+                application.original_path.parent == libexec_path
+                and is_script(application.original_path)
+            )
+        ]
 
         return cls(
             compiler=compiler_path,
@@ -1257,7 +1277,7 @@ def write_application_dict(
 
         for application in sorted(applications, key=lambda a: a.path_name):
             f.write(
-                f"    {application.original_path.stem.lower()!r}: {application.original_path.name!r},\n"
+                f"    {application.original_path.stem.lower()!r}: {application.relative_path.as_posix()!r},\n"
             )
 
         f.write("}\n")
