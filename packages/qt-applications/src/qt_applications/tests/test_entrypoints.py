@@ -97,6 +97,24 @@ def test_qmlscene():
         )
 
 
+# Designer runs uic for its View Code menu items.  Qt 6 installs these in
+# libexec on Linux and macOS, and in bin on Windows.
+@pytest.mark.parametrize("name", ["moc", "rcc", "uic"])
+def test_build_tool_runs(name):
+    # Capture the output, as on Windows without a console Qt otherwise shows
+    # --version in a message box and waits.
+    completed_process = subprocess.run(
+        [fspath(qt_applications._application_path(name)), "--version"],
+        check=True,
+        env=create_environment(os.environ),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert name in completed_process.stdout
+
+
 # TODO: hangs on GHA
 # def test_language():
 #     completed_process = subprocess.run(

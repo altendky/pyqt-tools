@@ -26,7 +26,8 @@ import_it("qt_applications", "_applications")
 from ._version import __version__ as __version__  # noqa: E402
 
 _root = pathlib.Path(__file__).absolute().parent
-_bin = _root.joinpath("Qt", "bin")
+_qt = _root.joinpath("Qt")
+_bin = _qt.joinpath("bin")
 _plugins = _root.joinpath("Qt", "plugins")
 
 
@@ -35,4 +36,5 @@ def _application_names():
 
 
 def _application_path(name):
-    return _bin.joinpath(qt_applications._applications.application_paths[name])
+    # Relative to the Qt directory, as some are in libexec rather than bin.
+    return _qt.joinpath(qt_applications._applications.application_paths[name])
