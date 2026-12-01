@@ -193,6 +193,33 @@ def test_qmltestrunner_paints_test_item(tmp_path, environment, executable_cmd):
     )
 
 
+# https://www.riverbankcomputing.com/pipermail/pyqt/2021-May/043916.html
+@pytest.mark.skipif(
+    (6,) <= version <= (6, 1, 0),
+    reason=f"QML not supported for v6 through v6.1.0: {string_version}",
+)
+def test_qmltestrunner_tests_qml_example(tmp_path, executable_cmd):
+    # Unlike the environment fixture, only the option adds the QML import path.
+    file_path = tmp_path / "kanga"
+    environment = dict(os.environ)
+    environment.pop("QML2_IMPORT_PATH", None)
+    environment[pyqt_plugins.examples.exampleqmlitem.test_path_env_var] = fspath(
+        file_path
+    )
+
+    subprocess.run(
+        [*executable_cmd, "qmltestrunner", "--test-qml-example"],
+        check=True,
+        env=environment,
+        timeout=40,
+    )
+
+    assert (
+        file_path.read_bytes()
+        == pyqt_plugins.examples.exampleqmlitem.test_file_contents
+    )
+
+
 def test_installuic_does_not_fail(environment, executable_cmd):
     pyqt_plugins.utilities.print_environment_variables(environment, *vars_to_print)
 
