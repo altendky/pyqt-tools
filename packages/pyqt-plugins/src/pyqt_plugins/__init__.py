@@ -37,9 +37,6 @@ pyqt_version = tuple(
 )
 
 root = pathlib.Path(__file__).resolve().parent
-# TODO: so apparently qml wants it all lower case...
-if sys.platform == "win32":
-    root = pathlib.Path(pyqt_plugins.utilities.fspath(root).lower())
 plugins = root.joinpath("Qt", "plugins")
 
 pyqt_root = pathlib.Path(PyQt.__file__).resolve().parent
