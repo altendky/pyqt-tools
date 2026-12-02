@@ -151,7 +151,8 @@ Usage
 -----
 
 A program is provided available as ``Scripts/pyqt6-tools.exe``.  There are
-subcommands provided for each of Designer, QML Scene, and the QML Test Runner.
+subcommands provided for each of Designer, QML Scene, the QML Test Runner, and
+the resource compiler.
 These wrapper commands provide additional functionality related to launching
 the underlying programs.  A larger set of Qt application are available as
 subcommands of the ``Scripts/qt6-tools.exe`` program.  In both cases, passing
@@ -262,6 +263,20 @@ QML Test Runner
                                       Set QT_DEBUG_PLUGINS=1
       --test-qml-example              Test the pyqt6-tools QML example
       --help                          Show this message and exit.
+
+Resource Compiler
+=================
+
+``pyqt6-tools rcc`` runs Qt's ``rcc`` with the arguments it's given, generating
+Python unless another generator is chosen with ``-g``.  Qt's ``rcc`` writes
+Python that imports PySide, so the imports in its Python output are changed to
+PyQt6.
+
+.. code-block:: powershell
+
+  yourenv/Scripts/pyqt6-tools.exe rcc resources.qrc -o resources_rc.py
+
+All options go to ``rcc``, so ``pyqt6-tools rcc --help`` shows its help.
 
 
 --------------

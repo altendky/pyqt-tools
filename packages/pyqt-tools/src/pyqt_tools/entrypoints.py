@@ -11,7 +11,7 @@ import tempfile
 import click
 import dotenv
 
-from . import _import_it, major, uic
+from . import _import_it, major, rcc, uic
 
 PyQt = _import_it("PyQt")
 qt_applications = _import_it("qt_applications")
@@ -229,6 +229,20 @@ def installuic():
         )
 
     shutil.copy(src=script_path, dst=uic_path)
+
+
+@main.command(
+    name="rcc",
+    add_help_option=False,
+    context_settings={
+        "ignore_unknown_options": True,
+        "allow_extra_args": True,
+    },
+)
+@click.pass_context
+def rcc_command(ctx):
+    """Run Qt's rcc, generating PyQt code by default."""
+    ctx.exit(rcc.run(ctx.args))
 
 
 qt_debug_plugins_option = click.option(

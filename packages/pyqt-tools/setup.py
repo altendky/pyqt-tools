@@ -102,6 +102,7 @@ setuptools.setup(
     install_requires=[
         "click",
         f"pyqt{pyqt_major_version}=={pyqt_version}",
+        "parso>=0.8.3",
         "python-dotenv",
         f"qt{pyqt_major_version}-tools{qt_tools_version_specifier}",
     ],
