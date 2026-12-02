@@ -8,7 +8,8 @@ qt-applications
 See `the pyqt-tools readme`_ and `the qt-tools readme`_ for documentation.
 This package provides just the collection of Qt applications to avoid
 repeating the same large files in several packages for different Python
-versions.  These files are not intended to be used directly.
+versions.  These files are not intended to be used directly.  The package
+doesn't depend on PyQt or PySide, so it can be used alongside either.
 
 
 .. |PyPI| image:: https://img.shields.io/pypi/v/qt6-applications.svg
