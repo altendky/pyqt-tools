@@ -6,7 +6,8 @@ qt-tools
 |PyPI| |Pythons| |GitHub|
 
 See `the pyqt-tools readme`_ for documentation.  This package provides just
-the wrappers for `qt-applications`_.
+the wrappers for `qt-applications`_.  It doesn't depend on PyQt or PySide, so it
+can be used alongside either.
 
 
 .. |PyPI| image:: https://img.shields.io/pypi/v/qt6-tools.svg
