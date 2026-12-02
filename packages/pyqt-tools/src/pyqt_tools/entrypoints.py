@@ -13,9 +13,13 @@ import dotenv
 
 from . import _import_it, major, rcc, uic
 
-PyQt = _import_it("PyQt")
 qt_applications = _import_it("qt_applications")
 qt_tools = _import_it("qt_tools")
+
+# PyQt comes with the pyqt and plugins extras, or is installed separately.
+PyQt = None if importlib.util.find_spec(f"PyQt{major}") is None else _import_it("PyQt")
+
+pyqt_requirement = f"pyqt{major}-tools[pyqt]"
 
 # pyqt-plugins is only installed with the plugins extra.
 if importlib.util.find_spec(f"pyqt{major}_plugins") is None:
@@ -47,7 +51,7 @@ else:
         pathlib.Path(pyqt_plugins.excepthook.__file__).parent,
     )
 
-pyqt_root = pathlib.Path(PyQt.__file__).parent
+pyqt_root = None if PyQt is None else pathlib.Path(PyQt.__file__).parent
 
 maybe_extension = uic.maybe_extension
 
@@ -173,6 +177,10 @@ def provide_uic(env, directory):
     if major < 6 or variable is None:
         return
 
+    if PyQt is None:
+        print(f"PyQt{major} not installed, View Python Code will show PySide code")
+        return
+
     script_path = uic_script_path()
     if script_path is None:
         print(
@@ -209,6 +217,12 @@ def installuic():
             f" pyqt{major}-tools-uic for View Python Code."
         )
         return
+
+    if PyQt is None:
+        raise click.ClickException(
+            f"installuic needs PyQt{major}.  Install it with:"
+            f' pip install "{pyqt_requirement}"'
+        )
 
     script_path = uic_script_path()
     if script_path is None:
