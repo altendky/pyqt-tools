@@ -25,8 +25,6 @@ and macOS.
    :alt: source on GitHub
    :target: https://github.com/altendky/pyqt-tools
 
-.. _`issue #12`: https://github.com/altendky/pyqt-tools/issues/12
-
 -------
 Support
 -------
@@ -124,7 +122,7 @@ Plugins extra
 
   yourenv/Scripts/pip.exe install "pyqt6-tools[plugins]~=6.12"
 
-As of the next major version of pyqt6-tools, the PyQt Designer and QML plugins
+As of pyqt6-tools v4, such as 6.12.1.4.0, the PyQt Designer and QML plugins
 from pyqt6-plugins_ are an optional extra named ``plugins``.  A plain
 ``pip install pyqt6-tools`` installs Designer and the other Qt tools and the
 ``pyqt6-tools`` commands run them without any Python plugin setup.
@@ -144,11 +142,9 @@ install it.  pyqt6-plugins uses only Python's limited API, so one wheel per
 platform serves Python 3.11 and later, including Python versions released
 after it.
 
-Note:
-    As of pyqt6-tools v3 the package has been broken down into four pieces.
-    The wrappers remain here but the plugins are located in pyqt6-plugins_,
-    some Qt application helpers in qt6-tools_, and the applications are in
-    qt6-applications_.
+pyqt6-tools holds the wrappers.  The plugins are in pyqt6-plugins_, the Qt
+application wrappers in qt6-tools_, and the applications themselves in
+qt6-applications_.
 
 .. _pyqt6-plugins: https://github.com/altendky/pyqt-tools/tree/main/packages/pyqt-plugins
 .. _qt6-tools: https://github.com/altendky/pyqt-tools/tree/main/packages/qt-tools
@@ -176,7 +172,7 @@ environment variable ``DOT_ENV_DIRECTORY`` will be set to the directory
 containing the ``.env`` file.  With this extra variable you can specify paths
 relative to the ``.env`` location.
 
-There alternative ways to call ``Scripts/pyqt6-tools.exe``, ``python -m pyqt6_tools``
+There are alternative ways to call ``Scripts/pyqt6-tools.exe``, ``python -m pyqt6_tools``
 works the same way but allows you to choose the version of python to run the tools
 with. On Windows if you create a shortcut to `pyqt6-tools.exe`, it will show a
 command prompt that stays open for the duration of the launched application. You
@@ -190,7 +186,7 @@ can address this by using ``Scripts/pyqt6-toolsw.exe`` or ``pythonw -m pyqt6_too
 Designer
 ========
 
-There is a ``Scripts/pyqt6-tools.exe designer.exe`` entry point that will help fill out
+There is a ``Scripts/pyqt6-tools.exe designer`` entry point that will help fill out
 ``PYQTDESIGNERPATH`` from either command line arguments or a ``.env`` file.
 ``PYQTDESIGNERPATH`` and the plugin options need the ``plugins`` extra.
 Unknown arguments are passed through to the original Qt Designer program.
@@ -231,9 +227,8 @@ exceptions.
 QML Plugin
 ==========
 
-The QML plugin is included with the ``plugins`` extra.  In the future a tool
-may be provided to handle copying of the plugin to each directory where it is
-needed.  For now this must be done manually.  On Windows copy
+The QML plugin is included with the ``plugins`` extra.  It must be copied
+manually to each directory where it is needed.  On Windows copy
 ``site-packages/pyqt6_plugins/Qt/plugins/pyqt6qmlplugin.dll``.  On Linux and
 macOS copy ``libpyqt6qmlplugin.so``, or ``libpyqt6qmlplugin.dylib`` on macOS,
 from ``site-packages/pyqt6_plugins/Qt/plugins/`` along with the ``loaders``
@@ -283,5 +278,4 @@ Special Thanks
    :target: https://www.macstadium.com/
 
 Thanks to MacStadium for providing me with a macOS system to develop and test
-out the final pyqt6-tools platform.  This is still 'in work'.  See
-`issue #12`_.
+out the final pyqt6-tools platform.
