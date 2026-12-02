@@ -32,6 +32,10 @@ pyqt5-tools or pyqt6-tools; see `packages/pyqt-tools`_ for the supported Qt,
 Python and platform versions, installation and usage.  The CI matrix is set in
 ``.github/ci-config.json``.
 
+Maintenance is hopeful rather than scheduled, so new Qt, PyQt and Python
+versions can take a while to arrive.  If you need one that hasn't been
+released yet, please `open an issue`_.
+
 These packages were previously developed in the separate qt-applications,
 qt-tools, and pyqt-plugins repositories, whose full histories were merged in
 here.  Package tags are prefixed with the directory name, for example
@@ -50,3 +54,4 @@ pull request for the next development versions.  See `docs/release.md`_.
 .. _`packages/pyqt-plugins`: packages/pyqt-plugins
 .. _`packages/pyqt-tools`: packages/pyqt-tools
 .. _`docs/release.md`: docs/release.md
+.. _`open an issue`: https://github.com/altendky/pyqt-tools/issues

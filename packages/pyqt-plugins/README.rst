@@ -5,9 +5,8 @@ pyqt-plugins
 
 |PyPI| |Pythons| |GitHub|
 
-Perhaps docs will follow but for now see `the pyqt6-tools readme`_.  This
-package provides just the PyQt plugins to avoid recompilation for every
-adjustment of the wrappers.
+See `the pyqt6-tools readme`_ for documentation.  This package provides just
+the PyQt plugins to avoid recompilation for every adjustment of the wrappers.
 
 
 .. |PyPI| image:: https://img.shields.io/pypi/v/pyqt6-plugins.svg
