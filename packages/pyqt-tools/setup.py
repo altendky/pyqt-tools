@@ -1,4 +1,5 @@
 import os
+import re
 import runpy
 
 import setuptools
@@ -50,11 +51,14 @@ with open("README.rst") as f:
     readme = f.read()
 
 if pyqt_major_version == "5":
+    # The README's install commands name the Qt 6 PyQt version.
+    install_version = re.search(r"~=([0-9.]+)", readme)[1]
+    pyqt_minor_version = ".".join(pyqt_version.split(".")[:2])
     replacements = [
         ["qt6", "qt5"],
         ["Qt6", "Qt5"],
         ["Qt6", "Qt 5"],
-        ["6.4", "5.15"],
+        [f"~={install_version}", f"~={pyqt_minor_version}"],
         ["pyuic6", "pyuic5"],
     ]
     for a, b in replacements:

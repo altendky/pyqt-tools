@@ -67,9 +67,9 @@ every Python version and platform below.
 The exceptions:
 
 - Qt 5.15.2 has no Linux aarch64 or macOS arm64 builds.
-- On Linux aarch64, PyQt6's wheels need glibc 2.39 or newer, as in Debian 13
-  or Ubuntu 24.04.
-- The macOS Qt 6 qt6-applications wheel is universal, covering both
+- On Linux aarch64, the PyQt wheels for Qt 6 need glibc 2.39 or newer, as in
+  Debian 13 or Ubuntu 24.04.
+- On macOS, the Qt 6 applications wheel is universal, covering both
   architectures.
 
 Not supported: 32-bit and arm64 Windows, musl-based Linux such as Alpine,
@@ -95,10 +95,10 @@ Installation
 You will generally install pyqt6-tools using ``pip install``.  In most cases
 you should be using virtualenv_ or venv_ to create isolated environments to
 install your dependencies in.  The above command assumes an env in the
-directory ``yourenv``.  The ``~=6.12`` specifies a `release compatible with`_
-6.12 which will be the latest version of pyqt6-tools built for PyQt6_ 6.12. If
-you are using a different PyQt6 version, specify it instead of 6.12.  PyPI
-keeps a list of `all available versions`_.
+directory ``yourenv``.  The ``~=6.12`` is a `release compatible with`_
+specifier that picks the latest pyqt6-tools built for that PyQt6_ version.  If
+you are using a different PyQt6 version, use its major and minor version
+instead.  PyPI keeps a list of `all available versions`_.
 
 On Linux the Designer and QML plugins load Python's shared library,
 ``libpython3.X.so.1.0``, so they don't work with a Python built without one.
@@ -122,8 +122,8 @@ Plugins extra
 
   yourenv/Scripts/pip.exe install "pyqt6-tools[plugins]~=6.12"
 
-As of pyqt6-tools v4, such as 6.12.1.4.0, the PyQt Designer and QML plugins
-from pyqt6-plugins_ are an optional extra named ``plugins``.  A plain
+As of pyqt6-tools v4, the PyQt Designer and QML plugins from pyqt6-plugins_
+are an optional extra named ``plugins``.  A plain
 ``pip install pyqt6-tools`` installs Designer and the other Qt tools and the
 ``pyqt6-tools`` commands run them without any Python plugin setup.
 
