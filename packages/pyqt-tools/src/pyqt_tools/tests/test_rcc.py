@@ -32,7 +32,7 @@ def executable_cmd_fixture(request):
 
 @pytest.fixture(name="qrc_path")
 def qrc_path_fixture(tmp_path):
-    tmp_path.joinpath("text.txt").write_text(resource_contents)
+    tmp_path.joinpath("text.txt").write_bytes(resource_contents.encode())
     path = tmp_path.joinpath("resources.qrc")
     path.write_text(
         '<!DOCTYPE RCC><RCC version="1.0">\n'
