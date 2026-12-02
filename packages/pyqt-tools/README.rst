@@ -78,6 +78,14 @@ Not supported: 32-bit and arm64 Windows, musl-based Linux such as Alpine,
 PyPy, free-threaded Python builds, and Python before 3.11.  Older Qt and PyQt
 versions are only available from earlier releases on PyPI.
 
+Maintenance is hopeful rather than scheduled.  New Qt, PyQt and Python
+versions are picked up when time allows, so there can be a delay before a
+matching release.  If you need a version that hasn't been released yet, please
+`open an issue`_ so it's known that someone is waiting for it.  Reports of
+problems with the current release are welcome too.
+
+.. _`open an issue`: https://github.com/altendky/pyqt-tools/issues
+
 ------------
 Installation
 ------------
