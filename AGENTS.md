@@ -1,6 +1,7 @@
 # Agent context
 
-Start with [the README](README.rst) for what each package provides.
+Start with [the README](README.rst) for what each package provides, and
+[the development notes](docs/development.md) for working on them.
 
 The four packages under `packages/` are published separately, each as Qt 5 and
 Qt 6 variants, and depend on each other in this order: `qt-applications`,

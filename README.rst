@@ -29,29 +29,23 @@ separately, for both Qt 5 and Qt 6.
 Each package depends on the one listed above it, except that pyqt-tools
 depends on pyqt-plugins only through its ``plugins`` extra.  Most users want
 pyqt5-tools or pyqt6-tools; see `packages/pyqt-tools`_ for the supported Qt,
-Python and platform versions, installation and usage.  The CI matrix is set in
-``.github/ci-config.json``.
+Python and platform versions, installation and usage.
 
 Maintenance is hopeful rather than scheduled, so new Qt, PyQt and Python
 versions can take a while to arrive.  If you need one that hasn't been
 released yet, please `open an issue`_.
 
 These packages were previously developed in the separate qt-applications,
-qt-tools, and pyqt-plugins repositories, whose full histories were merged in
-here.  Package tags are prefixed with the directory name, for example
-``qt-tools-v1.3``.  To view a file's history from before the move, pass both
-paths, for example ``git log -- packages/qt-tools/setup.py setup.py``.
+qt-tools, and pyqt-plugins repositories.
 
 Licensing differs between packages; see the ``COPYING`` file in each package
 directory.
 
-Releases are made through pull requests opened with ``mise run release``, for
-example ``mise run release qt-tools=1.4``.  CI then tags, publishes, and opens a
-pull request for the next development versions.  See `docs/release.md`_.
+Notes for working on the packages are in `docs/development.md`_.
 
 .. _`packages/qt-applications`: packages/qt-applications
 .. _`packages/qt-tools`: packages/qt-tools
 .. _`packages/pyqt-plugins`: packages/pyqt-plugins
 .. _`packages/pyqt-tools`: packages/pyqt-tools
-.. _`docs/release.md`: docs/release.md
+.. _`docs/development.md`: docs/development.md
 .. _`open an issue`: https://github.com/altendky/pyqt-tools/issues
