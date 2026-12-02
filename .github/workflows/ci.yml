@@ -722,15 +722,23 @@ jobs:
         with:
           name: pyqt-tools-qt${{ matrix.qt.qt }}-pyqt${{ matrix.qt.pyqt }}
           path: wheelhouse
-      # Test first without the plugins extra, then add it to the same
-      # environment and test again.
-      - name: Install without the plugins extra
+      # Test first without any extras, then add the pyqt extra and then the
+      # plugins extra to the same environment, testing again after each.
+      - name: Install without extras
         run: |
           python .github/scripts/constraints.py wheelhouse | tee constraints.txt
           python -m pip install --find-links wheelhouse --constraint constraints.txt pyqt${{ matrix.qt.major }}-tools pytest pytest-faulthandler ${{ runner.os == 'Linux' && 'pytest-xvfb' || '' }}
           python -m pip freeze --all
+          python -c 'import importlib.util; assert importlib.util.find_spec("PyQt${{ matrix.qt.major }}") is None, "PyQt is installed"'
+      - name: Test without extras
+        run: |
+          python -m pytest --capture=no --verbose --pyargs pyqt${{ matrix.qt.major }}_tools.tests
+      - name: Install the pyqt extra
+        run: |
+          python -m pip install --find-links wheelhouse --constraint constraints.txt 'pyqt${{ matrix.qt.major }}-tools[pyqt]'
+          python -m pip freeze --all
           python -c 'import importlib.util; assert importlib.util.find_spec("pyqt${{ matrix.qt.major }}_plugins") is None, "pyqt-plugins is installed"'
-      - name: Test without the plugins extra
+      - name: Test with the pyqt extra
         run: |
           python -c 'import PyQt${{ matrix.qt.major }}.sip; print(PyQt${{ matrix.qt.major }}.sip)'
           python -m pytest --capture=no --verbose --pyargs pyqt${{ matrix.qt.major }}_tools.tests

@@ -5,6 +5,7 @@ Qt's uic answers with PySide code.  This runs PyQt's pyuic for that, and passes
 anything else on to Qt's uic.
 """
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -79,6 +80,12 @@ def main():
                 [os.fspath(qt_uic_path()), *arguments],
                 env={**os.environ, forwarded_variable: "1"},
             )
+        )
+
+    if importlib.util.find_spec(f"PyQt{major}") is None:
+        sys.exit(
+            f"pyqt{major}-tools: PyQt{major} is needed for Python code.  Install it"
+            f' with: pip install "pyqt{major}-tools[pyqt]"'
         )
 
     pyuic = _import_it("PyQt", "uic", "pyuic")

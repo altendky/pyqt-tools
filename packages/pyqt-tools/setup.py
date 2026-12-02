@@ -105,12 +105,14 @@ setuptools.setup(
     python_requires=">=3.11",
     install_requires=[
         "click",
-        f"pyqt{pyqt_major_version}=={pyqt_version}",
         "parso>=0.8.3",
         "python-dotenv",
         f"qt{pyqt_major_version}-tools{qt_tools_version_specifier}",
     ],
     extras_require={
+        "pyqt": [
+            f"pyqt{pyqt_major_version}=={pyqt_version}",
+        ],
         "plugins": [
             f"pyqt{pyqt_major_version}-plugins{pyqt_plugins_version_specifier}",
         ],

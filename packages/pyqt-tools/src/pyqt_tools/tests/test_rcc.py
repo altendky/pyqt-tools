@@ -9,7 +9,13 @@ import pytest
 
 from .. import _import_it, major, rcc
 
-QtCore = _import_it("PyQt", "QtCore")
+# The generated code is checked by loading it when PyQt is installed.
+if importlib.util.find_spec(f"PyQt{major}") is None:
+    QtCore = None
+else:
+    QtCore = _import_it("PyQt", "QtCore")
+
+needs_pyqt = pytest.mark.skipif(QtCore is None, reason=f"PyQt{major} is not installed")
 
 scripts_path = pathlib.Path(sysconfig.get_path("scripts"))
 
@@ -101,6 +107,7 @@ def test_option_value(arguments, expected):
     assert rcc.option_value(arguments, rcc.output_options) == expected
 
 
+@needs_pyqt
 def test_rcc_writes_pyqt_code(executable_cmd, qrc_path):
     output_path = qrc_path.with_name("resources_rc.py")
 

@@ -1,4 +1,4 @@
-"""Tests that run with or without the plugins extra installed."""
+"""Tests that run with or without PyQt and the plugins extra installed."""
 
 import os
 import pathlib
@@ -14,6 +14,16 @@ from .. import _import_it, entrypoints, major, uic
 qt_tools = _import_it("qt_tools")
 
 scripts_path = pathlib.Path(sysconfig.get_path("scripts"))
+
+needs_pyqt = pytest.mark.skipif(
+    entrypoints.PyQt is None,
+    reason=f"PyQt{major} is not installed",
+)
+
+without_pyqt = pytest.mark.skipif(
+    entrypoints.PyQt is not None,
+    reason=f"PyQt{major} is installed",
+)
 
 without_plugins = pytest.mark.skipif(
     entrypoints.pyqt_plugins is not None,
@@ -61,6 +71,10 @@ def test_designer_runs(executable_cmd):
         )
 
 
+@pytest.mark.skipif(
+    major < 6 and entrypoints.PyQt is None,
+    reason="Qt 5 installuic needs PyQt",
+)
 def test_installuic_runs(executable_cmd):
     subprocess.run(
         [*executable_cmd, "installuic"],
@@ -104,6 +118,7 @@ def run_uic(path, *arguments):
 uic_script_path = scripts_path.joinpath(uic.maybe_extension(f"pyqt{major}-tools-uic"))
 
 
+@needs_pyqt
 def test_uic_generates_pyqt_code_for_python(ui_path):
     output = run_uic(uic_script_path, "-g", "python", os.fspath(ui_path))
 
@@ -116,6 +131,21 @@ def test_uic_passes_other_arguments_to_qt_uic(ui_path):
     assert "QT_BEGIN_NAMESPACE" in output
 
 
+@without_pyqt
+def test_uic_says_to_install_pyqt_for_python(ui_path):
+    completed_process = subprocess.run(
+        [os.fspath(uic_script_path), "-g", "python", os.fspath(ui_path)],
+        env=qt_tools.create_environment(os.environ),
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+
+    assert completed_process.returncode != 0
+    assert f'pip install "pyqt{major}-tools[pyqt]"' in completed_process.stderr
+
+
+@needs_pyqt
 @pytest.mark.skipif(major >= 6, reason="Qt 6 Designer finds uic through qt.conf")
 def test_installed_uic(executable_cmd, ui_path):
     # Twice, to check that a second run keeps Qt's uic.
@@ -130,6 +160,7 @@ def test_installed_uic(executable_cmd, ui_path):
     assert "QT_BEGIN_NAMESPACE" in run_uic(path, os.fspath(ui_path))
 
 
+@needs_pyqt
 @pytest.mark.skipif(major < 6, reason="Qt 5 Designer only looks next to itself")
 def test_designer_provides_uic(monkeypatch, tmp_path):
     found = []
@@ -153,6 +184,36 @@ def test_designer_provides_uic(monkeypatch, tmp_path):
 
     assert result.exit_code == 0
     assert found == [True]
+
+
+@without_pyqt
+def test_designer_keeps_qt_uic_without_pyqt(calls):
+    result = click.testing.CliRunner().invoke(
+        entrypoints.main,
+        ["designer"],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == 0
+    [(_command, env)] = calls
+    variable = getattr(
+        entrypoints.qt_applications, "_library_executables_variable", None
+    )
+    assert variable is None or variable not in env
+
+
+@without_pyqt
+@pytest.mark.skipif(major >= 6, reason="Qt 6 doesn't need installuic")
+def test_installuic_says_to_install_pyqt():
+    completed_process = subprocess.run(
+        [os.fspath(scripts_path.joinpath(f"pyqt{major}-tools")), "installuic"],
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+
+    assert completed_process.returncode != 0
+    assert f'pip install "pyqt{major}-tools[pyqt]"' in completed_process.stderr
 
 
 @without_plugins

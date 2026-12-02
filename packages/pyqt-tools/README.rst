@@ -115,6 +115,19 @@ way, set it to the library's path yourself.
 .. _`release compatible with`: https://www.python.org/dev/peps/pep-0440/#compatible-release
 .. _`all available versions`: https://pypi.org/project/pyqt6-tools/#history
 
+PyQt extra
+==========
+
+.. code-block:: powershell
+
+  yourenv/Scripts/pip.exe install "pyqt6-tools[pyqt]~=6.12"
+
+As of pyqt6-tools v4, PyQt6 is an optional extra named ``pyqt``, so installing
+pyqt6-tools leaves the PyQt6 you already have in place.  pyqt6-tools uses
+PyQt6 for Designer's View Python Code.  Install the ``pyqt`` extra as shown
+above to also install the PyQt6 version pyqt6-tools was built for.  The
+``plugins`` extra installs it too.
+
 Plugins extra
 =============
 
@@ -213,7 +226,8 @@ Unknown arguments are passed through to the original Qt Designer program.
 When Designer is started with ``pyqt6-tools designer``, its View Python Code
 menu item shows PyQt code rather than PySide code.  Designer then runs
 ``pyqt6-tools-uic``, which uses ``pyuic6`` for Python code and passes anything
-else on to Qt's ``uic``, so View C++ Code still works.
+else on to Qt's ``uic``, so View C++ Code still works.  This needs PyQt6, see
+`PyQt extra`_.  Without it, View Python Code shows Qt's PySide code.
 
 With Qt 5, run ``pyqt5-tools installuic`` once instead.  It keeps Qt's ``uic``
 as ``qt-uic`` and puts ``pyqt5-tools-uic`` in its place, so this works however
