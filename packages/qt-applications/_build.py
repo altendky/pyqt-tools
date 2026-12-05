@@ -405,6 +405,16 @@ class Win32Executable:
         return applications
 
 
+def is_not_framework_symlink(path: pathlib.Path) -> bool:
+    # A framework's top-level library is a symlink into Versions/A, which is
+    # copied itself.  Wheels can't hold symlinks, so copying it would duplicate
+    # the library, and everything loads the library from Versions/A anyway.
+    return not (
+        path.is_symlink()
+        and any(parent.suffix == ".framework" for parent in path.parents)
+    )
+
+
 def darwin_executable_copy_actions(
     source_path: pathlib.Path,
     reference_path: pathlib.Path,
@@ -419,6 +429,7 @@ def darwin_executable_copy_actions(
         *FileCopyAction.from_tree_path(
             source=lib_path,
             root=reference_path,
+            filter=is_not_framework_symlink,
         ),
     }
 
@@ -503,6 +514,7 @@ def darwin_dot_app_copy_actions(
         *FileCopyAction.from_tree_path(
             source=lib_path,
             root=reference_path,
+            filter=is_not_framework_symlink,
         ),
     }
 
