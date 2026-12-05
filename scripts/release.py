@@ -13,6 +13,7 @@ other commands run in .github/workflows/ci.yml:
 - tag: on main, tag each package whose version is a new release.
 - collect: gather and check the wheels a release run publishes, and add the
   build tag to rebuilt wheels.
+- check-sizes: check built wheels against PyPI's file size limits.
 - github-release: create one GitHub Release per tag with its wheels.
 - post-release: open a PR moving released packages to their next .dev0.
 
@@ -50,6 +51,14 @@ EXTRA_SOURCES = {
     "pyqt-plugins": (".github/ci-config.json", ".github/scripts/platform_tag.py"),
     "pyqt-tools": (".github/ci-config.json",),
 }
+# PyPI's file size limits per project.  PyPI doesn't publish them through its
+# API, so keep these in step with each project's settings page,
+# https://pypi.org/manage/project/<project>/settings/.  PyPI counts in MiB.
+MIB = 1024 * 1024
+DEFAULT_FILE_LIMIT = 100 * MIB
+FILE_LIMITS = {"qt6-applications": 200 * MIB}
+# Warn when a wheel passes this share of its limit.
+FILE_LIMIT_WARNING = 0.9
 NUMBER = r"(?:0|[1-9][0-9]*)"
 VERSION = re.compile(
     rf"(?P<release>{NUMBER}(?:\.{NUMBER})*)(?:\.dev(?P<dev>{NUMBER}))?"
@@ -759,6 +768,30 @@ def collect(releases, artifacts, dist, skip=(), published_tags=None):
             print(f"{release.tag}: {name}")
     if unused:
         raise ReleaseError(f"No wheels to skip named {', '.join(sorted(unused))}")
+    # Before any upload, so that a release too large for PyPI publishes nothing.
+    check_sizes(sorted(dist.rglob("*.whl")))
+
+
+def check_sizes(paths):
+    """Refuse wheels over their PyPI project's file size limit."""
+    problems = []
+    for path in paths:
+        project = path.name.split("-")[0].replace("_", "-")
+        limit = FILE_LIMITS.get(project, DEFAULT_FILE_LIMIT)
+        size = path.stat().st_size
+        message = (
+            f"{path.name} is {size / MIB:.1f} MB,"
+            f" for {project}'s PyPI limit of {limit / MIB:.0f} MB"
+        )
+        if size > limit:
+            problems.append(message)
+        elif size > FILE_LIMIT_WARNING * limit:
+            # A GitHub Actions annotation.
+            print(f"::warning::{message}")
+        else:
+            print(message)
+    if problems:
+        raise ReleaseError("Too large for PyPI:\n  " + "\n  ".join(problems))
 
 
 def wheel_tags(name):
@@ -1268,6 +1301,8 @@ def main(argv=None, environ=os.environ):
     collection = commands.add_parser("collect")
     collection.add_argument("artifacts", type=pathlib.Path)
     collection.add_argument("dist", type=pathlib.Path)
+    sizes = commands.add_parser("check-sizes")
+    sizes.add_argument("wheels", type=pathlib.Path)
     publication = commands.add_parser("github-release")
     publication.add_argument("dist", type=pathlib.Path)
     commands.add_parser("post-release")
@@ -1286,6 +1321,11 @@ def main(argv=None, environ=os.environ):
                 args.dist,
                 skip=skip_from_environment(environ),
             )
+        elif args.command == "check-sizes":
+            wheels = sorted(args.wheels.rglob("*.whl"))
+            if not wheels:
+                raise ReleaseError(f"No wheels in {args.wheels}")
+            check_sizes(wheels)
         elif args.command == "github-release":
             github_releases(
                 GitHub(environ.get("GITHUB_REPOSITORY"), ROOT),

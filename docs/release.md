@@ -74,8 +74,12 @@ All of this is in `.github/workflows/ci.yml`, using `scripts/release.py`.
    they do.
 3. **Build and test.**  The publishing run builds every package without the
    cache, and tests them all, as on any other run.
-4. **Publish.**  After `all` passes, the `publish` job checks each wheel's name
-   and version and publishes the packages to PyPI in dependency order.  It uses
+4. **Publish.**  After `all` passes, the `publish` job checks each wheel's
+   name, version and size and publishes the packages to PyPI in dependency
+   order.  The sizes are checked before anything is uploaded, against PyPI's
+   per-project file size limits in `scripts/release.py`, which PyPI doesn't
+   publish through its API.  Every run's `wheel-sizes` job warns about wheels
+   over 90% of their limit.  It uses
    trusted publishing through the `pypi` environment, whose required reviewer
    approves each release.
 5. **GitHub Releases.**  The `github-release` job creates one release per tag,
