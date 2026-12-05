@@ -11,6 +11,16 @@ on:
       - pyqt-tools-v*
   pull_request:
   workflow_dispatch:
+    inputs:
+      resume-run:
+        description: >-
+          A release run whose publishing can't be re-run.  Publish its wheels
+          that PyPI lacks, then make its GitHub Releases and post-release PR.
+          See docs/release.md.
+        default: ""
+      skip:
+        description: Wheel file names from that run to leave out, separated by spaces.
+        default: ""
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('{0}-{1}', github.workflow_ref, github.event.pull_request.number) || github.run_id }}
@@ -34,8 +44,10 @@ env:
 #
 # Releases: after main's `all` passes, tag-release tags each new package
 # version.  The run for the most upstream tag at that commit publishes every
-# package tagged there; the other tag runs build nothing.  See
-# docs/release.md.
+# package tagged there; the other tag runs build nothing.  A rebuild tag such
+# as qt-tools-v1.4-1 publishes a release's missing wheels with a build tag,
+# and a manual run with resume-run publishes what an earlier release run
+# couldn't.  See docs/release.md.
 
 jobs:
   mise:
@@ -73,19 +85,29 @@ jobs:
   release-plan:
     name: Release plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Resuming checks the earlier run.
+      actions: read
     outputs:
       build: ${{ steps.plan.outputs.build }}
       publish: ${{ steps.plan.outputs.publish }}
       packages: ${{ steps.plan.outputs.packages }}
       releases: ${{ steps.plan.outputs.releases }}
+      resume-run: ${{ steps.plan.outputs.resume-run }}
+      skip: ${{ steps.plan.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Tag runs compare with earlier release tags.
-          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+          # Tag and resume runs compare with earlier release tags.
+          fetch-depth: ${{ (github.ref_type == 'tag' || inputs.resume-run != '') && '0' || '1' }}
       - id: plan
         run: python3 scripts/release.py plan
+        env:
+          RESUME_RUN: ${{ inputs.resume-run }}
+          SKIP: ${{ inputs.skip }}
+          GH_TOKEN: ${{ github.token }}
 
   config:
     name: Config
@@ -810,14 +832,20 @@ jobs:
     needs:
       - release-plan
       - all
-    if: needs.release-plan.outputs.publish == 'true'
+    # A resume run publishes what an earlier run built and tested.
+    if: >-
+      !cancelled() && needs.release-plan.outputs.publish == 'true' &&
+      (needs.all.result == 'success' || needs.release-plan.outputs.resume-run != '')
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
       contents: read
       id-token: write
+      # To download a resumed run's wheels.
+      actions: read
     env:
       RELEASES: ${{ needs.release-plan.outputs.releases }}
+      SKIP_WHEELS: ${{ needs.release-plan.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -827,21 +855,33 @@ jobs:
         with:
           pattern: qt-applications-*
           path: artifacts/qt-applications
+          run-id: ${{ needs.release-plan.outputs.resume-run || github.run_id }}
+          # Without a token, the current run's artifacts.
+          github-token: ${{ needs.release-plan.outputs.resume-run != '' && github.token || '' }}
       - if: contains(fromJSON(needs.release-plan.outputs.packages), 'qt-tools')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: qt-tools-*
           path: artifacts/qt-tools
+          run-id: ${{ needs.release-plan.outputs.resume-run || github.run_id }}
+          # Without a token, the current run's artifacts.
+          github-token: ${{ needs.release-plan.outputs.resume-run != '' && github.token || '' }}
       - if: contains(fromJSON(needs.release-plan.outputs.packages), 'pyqt-plugins')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pyqt-plugins-*
           path: artifacts/pyqt-plugins
+          run-id: ${{ needs.release-plan.outputs.resume-run || github.run_id }}
+          # Without a token, the current run's artifacts.
+          github-token: ${{ needs.release-plan.outputs.resume-run != '' && github.token || '' }}
       - if: contains(fromJSON(needs.release-plan.outputs.packages), 'pyqt-tools')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pyqt-tools-*
           path: artifacts/pyqt-tools
+          run-id: ${{ needs.release-plan.outputs.resume-run || github.run_id }}
+          # Without a token, the current run's artifacts.
+          github-token: ${{ needs.release-plan.outputs.resume-run != '' && github.token || '' }}
       - name: Check wheel names and versions
         run: python3 scripts/release.py collect artifacts dist
       # In dependency order, so each package's requirements are published
@@ -878,6 +918,8 @@ jobs:
     needs:
       - release-plan
       - publish
+    # A resume run skips all, which would otherwise skip this.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -900,6 +942,7 @@ jobs:
     needs:
       - release-plan
       - github-release
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       RELEASES: ${{ needs.release-plan.outputs.releases }}

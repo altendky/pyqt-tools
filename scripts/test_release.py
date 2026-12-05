@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -104,6 +105,47 @@ class VersionTests(unittest.TestCase):
         ]:
             with self.subTest(tag=tag):
                 self.assertIsNone(release.parse_tag(tag))
+
+    def test_parse_rebuild_tag(self):
+        self.assertEqual(
+            release.parse_rebuild_tag("qt-tools-v1.4-1"), ("qt-tools", "1.4", "1")
+        )
+        self.assertEqual(
+            release.parse_rebuild_tag("qt-applications-v3.0-12"),
+            ("qt-applications", "3.0", "12"),
+        )
+        self.assertIsNone(release.parse_tag("qt-tools-v1.4-1"))
+        for tag in [
+            "qt-tools-v1.4",
+            "qt-tools-v1.4-0",
+            "qt-tools-v1.4-01",
+            "qt-tools-v1.4.dev0-1",
+            "qt-tools-v1.0.1-5.15.2",
+            "qt-applications-v2.1-macOS",
+            "other-v1.0-1",
+        ]:
+            with self.subTest(tag=tag):
+                self.assertIsNone(release.parse_rebuild_tag(tag))
+
+    def test_rebuild_release_json(self):
+        rebuild = Release("qt-tools", "1.4", "1")
+        item = rebuild.to_json()
+        self.assertEqual(
+            item,
+            {
+                "package": "qt-tools",
+                "version": "1.4",
+                "tag": "qt-tools-v1.4-1",
+                "build": "1",
+            },
+        )
+        self.assertEqual(Release.from_json(item), rebuild)
+        for bad in [
+            {**item, "tag": "qt-tools-v1.4"},
+            {**item, "build": "x", "tag": "qt-tools-v1.4-x"},
+        ]:
+            with self.subTest(bad=bad), self.assertRaises(ReleaseError):
+                Release.from_json(bad)
 
     def test_latest_release_tag_ignores_other_forms(self):
         tags = {
@@ -357,6 +399,8 @@ class PlanTests(GitTestCase):
             "publish": "false",
             "packages": "[]",
             "releases": "[]",
+            "resume-run": "",
+            "skip": "[]",
         }
         self.assertEqual(
             release.plan(self.root, {"GITHUB_EVENT_NAME": "pull_request"}), expected
@@ -413,6 +457,201 @@ class PlanTests(GitTestCase):
         self.git("tag", "pyqt-tools-v1.1")
         with self.assertRaisesRegex(ReleaseError, "pyqt-tools needs qt-tools"):
             self.plan("pyqt-tools-v1.1")
+
+
+class RebuildPlanTests(GitTestCase):
+    def setUp(self):
+        super().setUp()
+        self.release_all("1.0")
+        self.write("packages/qt-applications/setup.py", "# fixed packaging\n")
+        self.head = self.commit("Fix qt-applications packaging")
+
+    def plan(self, tag, main=None):
+        self.git("update-ref", "refs/remotes/origin/main", main or self.head)
+        self.git("tag", tag)
+        self.git("checkout", "--quiet", "--detach", tag)
+        return release.plan(self.root, environment(tag, self.head))
+
+    def test_rebuild(self):
+        outputs = self.plan("qt-applications-v1.0-1")
+        self.assertEqual(outputs["build"], "true")
+        self.assertEqual(outputs["publish"], "true")
+        self.assertEqual(json.loads(outputs["packages"]), ["qt-applications"])
+        self.assertEqual(
+            json.loads(outputs["releases"]),
+            [Release("qt-applications", "1.0", "1").to_json()],
+        )
+
+    def test_tag_release_ignores_rebuild_tags(self):
+        self.git("tag", "qt-applications-v1.0-1")
+        github = FakeGitHub(self.root, {"heads/main": self.head})
+        environ = {"GITHUB_REF": "refs/heads/main", "GITHUB_SHA": self.head}
+        self.assertEqual(release.tag_releases(self.root, github, environ), [])
+
+    def test_needs_the_release(self):
+        with self.assertRaisesRegex(
+            ReleaseError, "qt-applications-v1.1, which doesn't exist"
+        ):
+            self.plan("qt-applications-v1.1-1")
+
+    def test_needs_the_released_version(self):
+        self.set_version("qt-applications", "1.1.dev0")
+        self.head = self.commit("Start development")
+        with self.assertRaisesRegex(ReleaseError, "needs .* at 1.0"):
+            self.plan("qt-applications-v1.0-1")
+
+    def test_needs_main(self):
+        main = self.head
+        self.head = self.commit("Unmerged")
+        with self.assertRaisesRegex(ReleaseError, "not on main"):
+            self.plan("qt-applications-v1.0-1", main=main)
+
+    def test_needs_the_released_qt_versions_and_platforms(self):
+        for path in [".github/ci-config.json", ".github/scripts/platform_tag.py"]:
+            with self.subTest(path=path):
+                self.git("checkout", "--quiet", "--detach", "main")
+                self.write(path, f"# changed {path}\n")
+                self.head = self.commit(f"Change {path}")
+                with self.assertRaisesRegex(ReleaseError, "unchanged since"):
+                    self.plan(f"qt-applications-v1.0-{path.count('/')}")
+
+    def test_needs_a_descendant_of_the_release(self):
+        self.git("checkout", "--quiet", "--detach", "HEAD~2")
+        for package in PACKAGES:
+            self.set_version(package, "1.0")
+        self.head = self.commit("Elsewhere")
+        with self.assertRaisesRegex(ReleaseError, "not a descendant"):
+            self.plan("qt-applications-v1.0-1", main=self.head)
+
+    def test_release_order(self):
+        with self.assertRaisesRegex(ReleaseError, "pyqt-tools needs qt-applications"):
+            self.plan("pyqt-tools-v1.0-1")
+
+
+class FakeRunGitHub:
+    """Answers the questions plan_resume asks about a workflow run."""
+
+    def __init__(self, run, all_conclusion="success"):
+        self.run = run
+        self.pages = [
+            [{"name": "Build", "conclusion": "success"}],
+            [{"name": "all", "conclusion": all_conclusion}],
+            [],
+        ]
+
+    def api(self, endpoint, *, method="GET", data=None, missing_ok=False):
+        if endpoint == f"actions/runs/{self.run['id']}":
+            return self.run
+        prefix = f"actions/runs/{self.run['id']}/jobs?"
+        if endpoint.startswith(prefix):
+            page = int(endpoint.rpartition("page=")[2])
+            return {"jobs": self.pages[page - 1]}
+        raise AssertionError(f"unexpected API call {method} {endpoint}")
+
+
+class ResumePlanTests(GitTestCase):
+    def setUp(self):
+        super().setUp()
+        self.released = self.release_all("1.0")
+        self.write("packages/qt-applications/setup.py", "# fixed packaging\n")
+        self.commit("Fix qt-applications packaging")
+        self.run = {
+            "id": 5,
+            "event": "push",
+            "path": ".github/workflows/ci.yml",
+            "head_branch": "qt-applications-v1.0",
+            "head_sha": self.released,
+            "status": "completed",
+            "conclusion": "failure",
+        }
+        self.environ = {
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_REF_TYPE": "branch",
+            "RESUME_RUN": "5",
+            "SKIP": "a-1-py3-none-any.whl  b-1-py3-none-any.whl",
+        }
+
+    def plan(self, all_conclusion="success", **environ):
+        return release.plan(
+            self.root,
+            {**self.environ, **environ},
+            FakeRunGitHub(self.run, all_conclusion),
+        )
+
+    def test_resume(self):
+        outputs = self.plan()
+        self.assertEqual(outputs["build"], "false")
+        self.assertEqual(outputs["publish"], "true")
+        self.assertEqual(json.loads(outputs["packages"]), list(PACKAGES))
+        self.assertEqual(
+            json.loads(outputs["releases"]),
+            [Release(package, "1.0").to_json() for package in PACKAGES],
+        )
+        self.assertEqual(outputs["resume-run"], "5")
+        self.assertEqual(
+            json.loads(outputs["skip"]),
+            ["a-1-py3-none-any.whl", "b-1-py3-none-any.whl"],
+        )
+
+    def test_only_manual_runs(self):
+        with self.assertRaisesRegex(ReleaseError, "for manual runs"):
+            self.plan(GITHUB_EVENT_NAME="push")
+        with self.assertRaisesRegex(ReleaseError, "for manual runs"):
+            self.plan(GITHUB_EVENT_NAME="push", RESUME_RUN="")
+
+    def test_needs_main(self):
+        with self.assertRaisesRegex(ReleaseError, "needs a run on main"):
+            self.plan(GITHUB_REF="refs/heads/other")
+
+    def test_needs_a_run(self):
+        for value in ["", "x", "05"]:
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ReleaseError, "workflow run ID"),
+            ):
+                self.plan(RESUME_RUN=value)
+
+    def test_needs_wheel_names(self):
+        with self.assertRaisesRegex(ReleaseError, "wheel file names"):
+            self.plan(SKIP="../a.whl")
+
+    def test_needs_a_release_tag_run(self):
+        run = self.run
+        for change in [
+            {"event": "pull_request"},
+            {"path": ".github/workflows/other.yml"},
+            {"head_branch": "main"},
+        ]:
+            with (
+                self.subTest(change=change),
+                self.assertRaisesRegex(ReleaseError, "not a release tag run"),
+            ):
+                self.run = {**run, **change}
+                self.plan()
+
+    def test_needs_the_publishing_run(self):
+        self.run["head_branch"] = "qt-tools-v1.0"
+        with self.assertRaisesRegex(ReleaseError, "not the run that publishes"):
+            self.plan()
+
+    def test_needs_a_finished_run(self):
+        self.run["status"] = "in_progress"
+        with self.assertRaisesRegex(ReleaseError, "hasn't finished"):
+            self.plan()
+
+    def test_needs_the_tag_where_the_run_built(self):
+        self.run["head_sha"] = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex(ReleaseError, "no longer identifies"):
+            self.plan()
+
+    def test_needs_passing_tests(self):
+        for conclusion in ["failure", None]:
+            with (
+                self.subTest(conclusion=conclusion),
+                self.assertRaisesRegex(ReleaseError, "didn't pass its tests"),
+            ):
+                self.plan(all_conclusion=conclusion)
 
 
 class FakeGitHub:
@@ -681,6 +920,12 @@ class PostReleaseTests(GitTestCase):
             ("POST", "issues/5/labels", {"labels": ["enqueue"]}), github.calls
         )
 
+    def test_rebuilds_change_no_versions(self):
+        github = FakeGitHub(self.root, {"heads/main": self.main})
+        rebuilds = [Release("qt-tools", "1.4", "1")]
+        self.assertIsNone(release.post_release(self.root, github, rebuilds))
+        self.assertEqual(github.calls, [])
+
     def test_refuses_a_closed_pull_request(self):
         github = FakeGitHub(self.root, {"heads/main": self.main})
         github.pulls = [{"state": "closed", "html_url": "url"}]
@@ -700,9 +945,47 @@ class CollectTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
 
-    def collect(self, *releases):
+    def collect(self, *releases, skip=(), published=None):
+        def published_tags(name, version):
+            return (published or {}).get((name, version))
+
         with contextlib.redirect_stdout(io.StringIO()):
-            release.collect(list(releases), self.artifacts, self.dist)
+            release.collect(
+                list(releases),
+                self.artifacts,
+                self.dist,
+                skip=skip,
+                published_tags=published_tags,
+            )
+
+    def collected(self):
+        return sorted(
+            path.relative_to(self.dist).as_posix() for path in self.dist.rglob("*.whl")
+        )
+
+    def real_wheel(self, package, artifact, name):
+        """Write a wheel with metadata and an executable file."""
+        path = self.artifacts / package / artifact / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        distribution, version, *tags = name.removesuffix(".whl").split("-")
+        dist_info = f"{distribution}-{version}.dist-info"
+        wheel = (
+            "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: false\n"
+            f"Tag: {'-'.join(tags)}\n\n"
+        ).encode()
+        executable = zipfile.ZipInfo(f"{distribution}/bin/tool", (2024, 1, 2, 3, 4, 6))
+        executable.external_attr = 0o100755 << 16
+        executable.compress_type = zipfile.ZIP_DEFLATED
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(executable, b"tool " * 100)
+            archive.writestr(f"{dist_info}/WHEEL", wheel)
+            archive.writestr(
+                f"{dist_info}/RECORD",
+                f"{distribution}/bin/tool,sha256=x,500\n"
+                f"{dist_info}/WHEEL,sha256=y,{len(wheel)}\n"
+                f"{dist_info}/RECORD,,\n",
+            )
+        return path
 
     def test_collect(self):
         self.wheel(
@@ -746,6 +1029,139 @@ class CollectTests(unittest.TestCase):
         self.wheel("qt-applications", "a", name)
         self.wheel("qt-applications", "b", name)
         self.collect(Release("qt-applications", "2.4"))
+
+    def test_skip(self):
+        self.wheel("qt-tools", "a", "qt5_tools-5.15.2.1.4-py3-none-any.whl")
+        self.wheel("qt-tools", "b", "qt6_tools-6.12.1.1.4-py3-none-any.whl")
+        self.wheel("pyqt-tools", "c", "pyqt6_tools-6.12.1.4.0-py3-none-any.whl")
+        self.collect(
+            Release("qt-tools", "1.4"),
+            Release("pyqt-tools", "4.0"),
+            skip=["qt6_tools-6.12.1.1.4-py3-none-any.whl"],
+        )
+        self.assertEqual(
+            self.collected(),
+            [
+                "pyqt-tools/pyqt6_tools-6.12.1.4.0-py3-none-any.whl",
+                "qt-tools/qt5_tools-5.15.2.1.4-py3-none-any.whl",
+            ],
+        )
+
+    def test_skip_unknown(self):
+        self.wheel("qt-tools", "a", "qt5_tools-5.15.2.1.4-py3-none-any.whl")
+        with self.assertRaisesRegex(ReleaseError, "No wheels to skip named other.whl"):
+            self.collect(Release("qt-tools", "1.4"), skip=["other.whl"])
+
+    def test_rebuild(self):
+        mac = "qt6_applications-6.12.1.3.0-py3-none-macosx_14_0_universal2.whl"
+        source = self.real_wheel("qt-applications", "a", mac)
+        self.real_wheel(
+            "qt-applications", "b", "qt6_applications-6.12.1.3.0-py3-none-win_amd64.whl"
+        )
+        self.real_wheel(
+            "qt-applications", "c", "qt5_applications-5.15.2.3.0-py3-none-win_amd64.whl"
+        )
+        self.collect(
+            Release("qt-applications", "3.0", "1"),
+            published={
+                ("qt6-applications", "6.12.1.3.0"): {("", "py3", "none", "win_amd64")},
+                ("qt5-applications", "5.15.2.3.0"): {("", "py3", "none", "win_amd64")},
+            },
+        )
+        rebuilt = "qt6_applications-6.12.1.3.0-1-py3-none-macosx_14_0_universal2.whl"
+        self.assertEqual(self.collected(), [f"qt-applications/{rebuilt}"])
+
+        dist_info = "qt6_applications-6.12.1.3.0.dist-info"
+        with (
+            zipfile.ZipFile(source) as original,
+            zipfile.ZipFile(self.dist / "qt-applications" / rebuilt) as copy,
+        ):
+            self.assertIsNone(copy.testzip())
+            self.assertEqual(copy.namelist(), original.namelist())
+            wheel = copy.read(f"{dist_info}/WHEEL")
+            self.assertEqual(
+                wheel.decode(),
+                "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: false\n"
+                "Tag: py3-none-macosx_14_0_universal2\nBuild: 1\n\n",
+            )
+            digest = (
+                base64.urlsafe_b64encode(release.hashlib.sha256(wheel).digest())
+                .rstrip(b"=")
+                .decode()
+            )
+            self.assertEqual(
+                copy.read(f"{dist_info}/RECORD").decode().splitlines(),
+                [
+                    "qt6_applications/bin/tool,sha256=x,500",
+                    f"{dist_info}/WHEEL,sha256={digest},{len(wheel)}",
+                    f"{dist_info}/RECORD,,",
+                ],
+            )
+            tool = "qt6_applications/bin/tool"
+            self.assertEqual(copy.read(tool), original.read(tool))
+            for attribute in ["external_attr", "date_time", "compress_type"]:
+                self.assertEqual(
+                    getattr(copy.getinfo(tool), attribute),
+                    getattr(original.getinfo(tool), attribute),
+                )
+
+    def test_rebuild_with_nothing_missing(self):
+        name = "qt6_applications-6.12.1.3.0-py3-none-win_amd64.whl"
+        self.real_wheel("qt-applications", "a", name)
+        with self.assertRaisesRegex(ReleaseError, "PyPI already has every"):
+            self.collect(
+                Release("qt-applications", "3.0", "1"),
+                published={
+                    ("qt6-applications", "6.12.1.3.0"): {
+                        ("2", "py3", "none", "win_amd64")
+                    }
+                },
+            )
+
+    def test_rebuild_again_after_a_partial_upload(self):
+        mac = "qt6_applications-6.12.1.3.0-py3-none-macosx_14_0_universal2.whl"
+        self.real_wheel("qt-applications", "a", mac)
+        self.collect(
+            Release("qt-applications", "3.0", "1"),
+            published={
+                ("qt6-applications", "6.12.1.3.0"): {
+                    ("1", "py3", "none", "macosx_14_0_universal2")
+                }
+            },
+        )
+        self.assertEqual(
+            self.collected(),
+            [
+                "qt-applications/"
+                "qt6_applications-6.12.1.3.0-1-py3-none-macosx_14_0_universal2.whl"
+            ],
+        )
+
+    def test_rebuild_needs_the_released_version_on_pypi(self):
+        self.real_wheel(
+            "qt-applications", "a", "qt6_applications-6.12.2.3.0-py3-none-win_amd64.whl"
+        )
+        with self.assertRaisesRegex(
+            ReleaseError, "PyPI has no qt6-applications 6.12.2.3.0"
+        ):
+            self.collect(Release("qt-applications", "3.0", "1"), published={})
+
+    def test_wheel_tags(self):
+        self.assertEqual(
+            release.wheel_tags("qt6_tools-6.12.1.1.4-py3-none-any.whl"),
+            ("", "py3", "none", "any"),
+        )
+        self.assertEqual(
+            release.wheel_tags("qt6_tools-6.12.1.1.4-2-py3-none-any.whl"),
+            ("2", "py3", "none", "any"),
+        )
+
+    def test_build_tag_only_once(self):
+        name = "qt6_tools-6.12.1.1.4-1-py3-none-any.whl"
+        path = self.artifacts / name
+        path.parent.mkdir(parents=True)
+        with self.assertRaisesRegex(ReleaseError, "already has a build tag"):
+            release.add_build_tag(path, self.dist, "2")
 
     def test_different_duplicates(self):
         name = "qt6_applications-6.12.1.2.4-py3-none-macosx_14_0_universal2.whl"
@@ -793,6 +1209,15 @@ class GitHubReleaseTests(unittest.TestCase):
         asset = {"name": self.wheel.name, "size": 5, "digest": "sha256:other"}
         with self.assertRaisesRegex(ReleaseError, "different"):
             self.run_releases({"draft": False, "assets": [asset]})
+
+    def test_rebuild_notes(self):
+        rebuild = Release("qt-tools", "1.4", "1")
+        wheel = self.wheel.with_name("qt6_tools-6.12.1.1.4-1-py3-none-any.whl")
+        self.assertEqual(
+            release.release_notes(rebuild, [wheel]),
+            "qt-tools 1.4 wheels rebuilt with build tag 1, added to PyPI's:\n\n"
+            "- [qt6-tools 6.12.1.1.4](https://pypi.org/project/qt6-tools/6.12.1.1.4/)\n",
+        )
 
     def test_notes(self):
         notes = release.release_notes(self.release, [self.wheel, self.wheel])

@@ -13,8 +13,10 @@ so qt-tools `1.4` built for Qt 6.12.1 is `qt6-tools` `6.12.1.1.4`, and
 `1.5.dev0` is `6.12.1.1.5.dev0`.
 
 A release of a package is tagged `<package>-vX.Y`, such as `qt-tools-v1.4`.
-Other old tag forms, such as `pyqt-tools-v5.7.dev10` or
-`qt-applications-v2.1-macOS`, are ignored.
+A rebuild of its wheels is tagged `<package>-vX.Y-N`, such as
+`qt-tools-v1.4-1`; see [Rebuild wheels](#rebuild-wheels).  Other old tag
+forms, such as `pyqt-tools-v5.7.dev10` or `qt-applications-v2.1-macOS`, are
+ignored.
 
 The packages depend on each other in this order: qt-applications, qt-tools,
 pyqt-plugins, pyqt-tools.  Each release is tested with the upstream wheels
@@ -105,6 +107,22 @@ Each step can be repeated without changing what an earlier attempt finished.
   PyPI are skipped, and the `pypi` environment asks for approval again.
   Re-run failed jobs rather than the whole run, since a rebuild may not produce
   the same files.
+- **PyPI refuses a wheel**, for example as too large.  Re-running the
+  `publish` job would only fail again, so fix the packaging on `main`, then:
+  1. Publish the rest of the release from the failed run, leaving out the
+     refused wheels:
+
+     ```sh
+     gh workflow run ci.yml --ref main -f resume-run=<run ID> \
+       -f skip="<wheel file name> ..."
+     ```
+
+     The run checks that the earlier run is the release's publishing run and
+     that its `all` passed.  Its `publish` job asks for approval as usual,
+     then it creates the GitHub Releases and the post-release pull request.
+  2. Publish the fixed wheels with a [rebuild](#rebuild-wheels).  Resume
+     first, since a rebuild publishes every wheel PyPI lacks.  Until then,
+     installs that need a skipped wheel fail.
 - **`github-release` failed.**  Re-run it.  It creates missing releases,
   uploads missing wheels and publishes drafts, and stops if an existing wheel
   differs.
@@ -115,6 +133,34 @@ Each step can be repeated without changing what an earlier attempt finished.
 
 Never move or delete a published tag.  If a release went out wrong, release a
 new version.
+
+## Rebuild wheels
+
+A rebuild publishes the wheels a release is missing on PyPI, built from a
+later commit that fixes their packaging.  They get a
+[wheel build tag](https://packaging.python.org/en/latest/specifications/binary-distribution-format/#file-name-convention),
+so they keep the release's version.  Tag a commit on `main` with the fix,
+from before the post-release pull request moved the package's version on, as
+`<package>-vX.Y-N`, such as `qt-applications-v3.0-1`:
+
+```sh
+git tag qt-applications-v3.0-1 <commit>
+git push origin qt-applications-v3.0-1
+```
+
+The tag's run checks that the commit is on `main`, that it follows the
+release tag, and that `.github/ci-config.json` and the package's other
+sources outside its directory haven't changed since, so the wheels keep the
+release's Qt or PyQt versions and platforms.  Then it builds and tests as
+usual.  Its `publish` job adds the build tag to the wheels whose Python, ABI
+and platform tags PyPI lacks for that version, and publishes only those.  It
+fails if PyPI has none of the version or all of its wheels.  Re-running it
+collects its own wheels again, and PyPI skips those already uploaded.  The
+rebuild gets its own GitHub Release, and changes no versions.
+
+The run tests the rebuilt wheels with downstream wheels built from the same
+commit, but users get the downstream wheels already on PyPI.  So the fix must
+not change anything the downstream packages use.
 
 ## Test the release script
 

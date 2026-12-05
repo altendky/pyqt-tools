@@ -8,9 +8,11 @@
 See docs/release.md.  `prepare` runs locally through `mise run release`.  The
 other commands run in .github/workflows/ci.yml:
 
-- plan: on a tag push, decide whether this run publishes, and what.
+- plan: on a tag push, decide whether this run publishes, and what.  On a
+  manual run with resume-run, publish what an earlier release run didn't.
 - tag: on main, tag each package whose version is a new release.
-- collect: gather and check the wheels a release run publishes.
+- collect: gather and check the wheels a release run publishes, and add the
+  build tag to rebuilt wheels.
 - github-release: create one GitHub Release per tag with its wheels.
 - post-release: open a PR moving released packages to their next .dev0.
 
@@ -20,8 +22,10 @@ Nothing here deletes, moves or replaces an existing tag or branch.
 
 import argparse
 import base64
+import csv
 import dataclasses
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -29,6 +33,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.error
+import urllib.request
+import zipfile
 from urllib.parse import quote, urlencode
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -110,8 +117,8 @@ def replace_version_text(text, version, label):
     return VERSION_LINE.sub(f'__version__ = "{version}"', text)
 
 
-def tag_name(package, version):
-    return f"{package}-v{version}"
+def tag_name(package, version, build=None):
+    return f"{package}-v{version}" + ("" if build is None else f"-{build}")
 
 
 def parse_tag(tag):
@@ -129,22 +136,46 @@ def parse_tag(tag):
     return None
 
 
+def parse_rebuild_tag(tag):
+    """Return (package, version, build) for a rebuild tag such as qt-tools-v1.4-1.
+
+    A rebuild publishes a released version's missing wheels with a wheel
+    build tag, from a later commit that fixes their packaging.
+    """
+    head, _, build = tag.rpartition("-")
+    parsed = parse_tag(head)
+    if parsed is None or not re.fullmatch(r"[1-9][0-9]*", build):
+        return None
+    return (*parsed, build)
+
+
 @dataclasses.dataclass(frozen=True)
 class Release:
     package: str
     version: str
+    # The wheel build tag of a rebuild, or None for the release itself.
+    build: str | None = None
 
     @property
     def tag(self):
-        return tag_name(self.package, self.version)
+        return tag_name(self.package, self.version, self.build)
 
     def to_json(self):
-        return {"package": self.package, "version": self.version, "tag": self.tag}
+        item = {"package": self.package, "version": self.version, "tag": self.tag}
+        if self.build is not None:
+            item["build"] = self.build
+        return item
 
     @classmethod
     def from_json(cls, item):
-        release = cls(item["package"], final_version(item["version"]))
-        if release.package not in PACKAGES or item.get("tag") != release.tag:
+        release = cls(
+            item["package"], final_version(item["version"]), item.get("build")
+        )
+        if (
+            release.package not in PACKAGES
+            or item.get("tag") != release.tag
+            or (release.build is not None and parse_rebuild_tag(release.tag) is None)
+        ):
             raise ReleaseError(f"Invalid release entry: {item!r}")
         return release
 
@@ -162,6 +193,18 @@ def releases_from_environment(environ):
     ]:
         raise ReleaseError("RELEASES must list distinct packages in dependency order")
     return releases
+
+
+def skip_from_environment(environ):
+    try:
+        skip = json.loads(environ.get("SKIP_WHEELS") or "[]")
+    except json.JSONDecodeError as error:
+        raise ReleaseError(
+            "SKIP_WHEELS must be the JSON list from the release plan"
+        ) from error
+    if not isinstance(skip, list) or not all(isinstance(name, str) for name in skip):
+        raise ReleaseError("SKIP_WHEELS must be a list of wheel file names")
+    return skip
 
 
 # Git
@@ -419,24 +462,41 @@ def require_checkout(root, sha):
 # CI: plan
 
 
-def plan(root, environ):
+def plan(root, environ, github=None):
     """Decide what this run builds and publishes.
 
     Every run builds and tests except tag runs that another tag run at the
     same commit publishes for.  The run for the most upstream package being
     released publishes all of them, and tag-release creates its tag last.
     """
-    outputs = {"build": "true", "publish": "false", "packages": "[]", "releases": "[]"}
+    outputs = {
+        "build": "true",
+        "publish": "false",
+        "packages": "[]",
+        "releases": "[]",
+        "resume-run": "",
+        "skip": "[]",
+    }
+    if environ.get("RESUME_RUN") or environ.get("SKIP"):
+        if environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
+            raise ReleaseError("resume-run and skip are for manual runs")
+        return {**outputs, **plan_resume(root, environ, github)}
     if (
         environ.get("GITHUB_EVENT_NAME") != "push"
         or environ.get("GITHUB_REF_TYPE") != "tag"
     ):
         return outputs
     tag = environ.get("GITHUB_REF_NAME", "")
+    sha = environ.get("GITHUB_SHA", "")
+    rebuild = parse_rebuild_tag(tag)
+    if rebuild is not None:
+        return {**outputs, **plan_rebuild(root, tag, sha, Release(*rebuild))}
     parsed = parse_tag(tag)
     if parsed is None:
-        raise ReleaseError(f"{tag!r} is not a release tag such as qt-tools-v1.4")
-    sha = environ.get("GITHUB_SHA", "")
+        raise ReleaseError(
+            f"{tag!r} is not a release tag such as qt-tools-v1.4, or a rebuild tag"
+            " such as qt-tools-v1.4-1"
+        )
     require_checkout(root, sha)
     tags = local_tags(root)
     if tags.get(tag) != sha:
@@ -461,6 +521,110 @@ def plan(root, environ):
         "packages": json.dumps([r.package for r in releases]),
         "releases": json.dumps([r.to_json() for r in releases]),
     }
+
+
+def plan_rebuild(root, tag, sha, rebuild):
+    """Build at the rebuild tag, and publish the wheels PyPI lacks."""
+    require_checkout(root, sha)
+    tags = local_tags(root)
+    if tags.get(tag) != sha:
+        raise ReleaseError(f"The checkout's {tag} tag does not identify {sha}")
+    released = tag_name(rebuild.package, rebuild.version)
+    if released not in tags:
+        raise ReleaseError(f"{tag} rebuilds {released}, which doesn't exist")
+    if not is_ancestor(root, tags[released], sha):
+        raise ReleaseError(f"{tag} is not a descendant of {released}")
+    main = git(root, "rev-parse", "--verify", "--quiet", "origin/main", check=False)
+    if main.returncode or not is_ancestor(root, sha, main.stdout.strip()):
+        raise ReleaseError(f"{tag} is not on main")
+    if version_at(root, sha, rebuild.package) != rebuild.version:
+        raise ReleaseError(
+            f"{tag} needs {version_path(rebuild.package)} at {rebuild.version}"
+        )
+    # The wheels must keep the release's Qt or PyQt versions and platforms.
+    sources = EXTRA_SOURCES.get(rebuild.package, ())
+    changed = git(
+        root, "diff", "--quiet", tags[released], sha, "--", *sources, check=False
+    )
+    if changed.returncode:
+        raise ReleaseError(
+            f"{tag} needs {', '.join(sources)} unchanged since {released}"
+        )
+    check_release_order(root, tags, sha, {rebuild.package})
+    print(
+        f"Publishing the {released} wheels PyPI lacks, with build tag {rebuild.build}"
+    )
+    return {
+        "publish": "true",
+        "packages": json.dumps([rebuild.package]),
+        "releases": json.dumps([rebuild.to_json()]),
+    }
+
+
+def plan_resume(root, environ, github):
+    """Publish what a release run built and tested but didn't publish.
+
+    For when re-running its jobs can't work, such as when PyPI refuses one of
+    its wheels.  The skipped wheels can then be rebuilt with a rebuild tag.
+    """
+    if environ.get("GITHUB_REF") != "refs/heads/main":
+        raise ReleaseError("Resuming a release needs a run on main")
+    run_id = environ.get("RESUME_RUN", "")
+    if not re.fullmatch(r"[1-9][0-9]*", run_id):
+        raise ReleaseError(f"resume-run must be a workflow run ID, not {run_id!r}")
+    skip = environ.get("SKIP", "").split()
+    for name in skip:
+        if not re.fullmatch(r"[A-Za-z0-9_.+-]+\.whl", name):
+            raise ReleaseError(f"skip must list wheel file names, not {name!r}")
+    if github is None:
+        github = GitHub(environ.get("GITHUB_REPOSITORY"), root)
+    run = github.api(f"actions/runs/{run_id}")
+    tag, sha = run.get("head_branch"), run.get("head_sha")
+    if (
+        run.get("event") != "push"
+        or run.get("path") != ".github/workflows/ci.yml"
+        or parse_tag(tag or "") is None
+    ):
+        raise ReleaseError(f"Run {run_id} is not a release tag run")
+    if run.get("status") != "completed":
+        raise ReleaseError(f"Run {run_id} hasn't finished")
+    tags = local_tags(root)
+    if tags.get(tag) != sha:
+        raise ReleaseError(
+            f"{tag} no longer identifies {sha}, which run {run_id} built"
+        )
+    releases = pending_releases(root, tags, sha)
+    if not releases or releases[0].tag != tag:
+        raise ReleaseError(
+            f"Run {run_id} is not the run that publishes the release at {sha}"
+        )
+    missing = [r.tag for r in releases if tags.get(r.tag) != sha]
+    if missing:
+        raise ReleaseError(f"Tags missing at {sha}: {', '.join(missing)}")
+    if job_conclusion(github, run_id, "all") != "success":
+        raise ReleaseError(f"Run {run_id} didn't pass its tests")
+    print(f"Publishing {', '.join(r.tag for r in releases)} from run {run_id}")
+    return {
+        "build": "false",
+        "publish": "true",
+        "packages": json.dumps([r.package for r in releases]),
+        "releases": json.dumps([r.to_json() for r in releases]),
+        "resume-run": run_id,
+        "skip": json.dumps(skip),
+    }
+
+
+def job_conclusion(github, run_id, name):
+    for page in range(1, 100):
+        jobs = github.api(
+            f"actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}"
+        )["jobs"]
+        if not jobs:
+            return None
+        for job in jobs:
+            if job["name"] == name:
+                return job["conclusion"]
+    return None
 
 
 # CI: tag
@@ -550,8 +714,15 @@ def check_wheel(package, version, path):
     return name.replace("_", "-"), wheel_version
 
 
-def collect(releases, artifacts, dist):
-    """Copy each package's wheels from artifacts/<package>/ into dist/<package>/."""
+def collect(releases, artifacts, dist, skip=(), published_tags=None):
+    """Copy each package's wheels from artifacts/<package>/ into dist/<package>/.
+
+    Skipped wheels are left out.  A rebuild keeps only the wheels whose tags
+    PyPI lacks for the version, and adds its build tag to them.
+    """
+    if published_tags is None:
+        published_tags = pypi_wheel_tags
+    unused = set(skip)
     for release in releases:
         found = {}
         for path in sorted((artifacts / release.package).rglob("*.whl")):
@@ -564,18 +735,133 @@ def collect(releases, artifacts, dist):
             found[path.name] = path
         if not found:
             raise ReleaseError(f"No wheels found for {release.tag}")
+        for name in set(found) & unused:
+            print(f"{release.tag}: skipping {name}")
+            del found[name]
+            unused.discard(name)
+        if release.build is not None:
+            found = {
+                name: path
+                for name, path in found.items()
+                if rebuild_needed(release, path, published_tags)
+            }
+            if not found:
+                raise ReleaseError(
+                    f"PyPI already has every {release.package} {release.version} wheel"
+                )
         destination = dist / release.package
         destination.mkdir(parents=True, exist_ok=False)
         for name, path in sorted(found.items()):
-            shutil.copyfile(path, destination / name)
+            if release.build is None:
+                shutil.copyfile(path, destination / name)
+            else:
+                name = add_build_tag(path, destination, release.build).name
             print(f"{release.tag}: {name}")
+    if unused:
+        raise ReleaseError(f"No wheels to skip named {', '.join(sorted(unused))}")
+
+
+def wheel_tags(name):
+    """The build, Python, ABI and platform tags of a wheel file name.
+
+    The build tag is "" for a wheel without one.
+    """
+    parts = name.removesuffix(".whl").split("-")
+    return ("" if len(parts) == 5 else parts[2], *parts[-3:])
+
+
+def rebuild_needed(release, path, published_tags):
+    """Whether PyPI lacks the wheel, other than from this rebuild.
+
+    The rebuild's own wheels count as missing, so that a re-run publish
+    collects them again and skip-existing skips them.
+    """
+    name, version = check_wheel(release.package, release.version, path)
+    published = published_tags(name, version)
+    if published is None:
+        raise ReleaseError(
+            f"PyPI has no {name} {version}, so there is nothing to rebuild"
+        )
+    _, *tags = wheel_tags(path.name)
+    return not any(
+        build != release.build and other == tags for build, *other in published
+    )
+
+
+def pypi_wheel_tags(name, version):
+    """The tags of the wheels PyPI has for a version of a project, or None."""
+    url = f"https://pypi.org/pypi/{quote(name)}/{quote(version)}/json"
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response:
+            files = json.load(response)["urls"]
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise ReleaseError(f"Cannot read {url}: {error}") from error
+    except (OSError, ValueError, KeyError) as error:
+        raise ReleaseError(f"Cannot read {url}: {error}") from error
+    return {
+        wheel_tags(item["filename"])
+        for item in files
+        if item["filename"].endswith(".whl")
+    }
+
+
+def add_build_tag(path, destination, build):
+    """Write a copy of a wheel with a build tag, as `wheel tags --build` does."""
+    name, version, *tags = path.name.removesuffix(".whl").split("-")
+    if len(tags) != 3:
+        raise ReleaseError(f"{path.name} already has a build tag")
+    target = destination / ("-".join([name, version, build, *tags]) + ".whl")
+    metadata = f"{name}-{version}.dist-info/WHEEL"
+    record = f"{name}-{version}.dist-info/RECORD"
+    with zipfile.ZipFile(path) as source:
+        lines = source.read(metadata).decode("utf-8").splitlines()
+        wheel = "".join(
+            f"{line}\n" for line in lines if line and not line.startswith("Build:")
+        )
+        wheel = (wheel + f"Build: {build}\n\n").encode("utf-8")
+        digest = base64.urlsafe_b64encode(hashlib.sha256(wheel).digest()).rstrip(b"=")
+        rows = list(csv.reader(io.StringIO(source.read(record).decode("utf-8"))))
+        if sum(row[0] == metadata for row in rows if row) != 1:
+            raise ReleaseError(f"{path.name} has no RECORD entry for its WHEEL file")
+        rows = [
+            [metadata, f"sha256={digest.decode('ascii')}", str(len(wheel))]
+            if row and row[0] == metadata
+            else row
+            for row in rows
+        ]
+        text = io.StringIO()
+        csv.writer(text, lineterminator="\n").writerows(rows)
+        with zipfile.ZipFile(target, "x") as copy:
+            for info in source.infolist():
+                if info.filename == metadata:
+                    data = wheel
+                elif info.filename == record:
+                    data = text.getvalue().encode("utf-8")
+                else:
+                    data = source.read(info)
+                # Keep each file's compression and permissions.
+                item = zipfile.ZipInfo(info.filename, info.date_time)
+                item.compress_type = info.compress_type
+                item.create_system = info.create_system
+                item.external_attr = info.external_attr
+                copy.writestr(item, data)
+    return target
 
 
 def release_notes(release, wheels):
     published = sorted(
         {check_wheel(release.package, release.version, wheel) for wheel in wheels}
     )
-    lines = [f"{release.package} {release.version}, published to PyPI as:", ""]
+    if release.build is None:
+        title = f"{release.package} {release.version}, published to PyPI as:"
+    else:
+        title = (
+            f"{release.package} {release.version} wheels rebuilt with build tag"
+            f" {release.build}, added to PyPI's:"
+        )
+    lines = [title, ""]
     lines += [
         f"- [{name} {version}](https://pypi.org/project/{name}/{version}/)"
         for name, version in published
@@ -681,6 +967,10 @@ def describe(versions):
 
 
 def post_release(root, github, releases):
+    releases = [r for r in releases if r.build is None]
+    if not releases:
+        print("Rebuilds don't change versions")
+        return None
     if pr_templates(root):
         raise ReleaseError("A PR template exists; update post-release to fill it in")
     main = github.ref("heads/main")
@@ -990,7 +1280,12 @@ def main(argv=None, environ=os.environ):
         elif args.command == "tag":
             tag_releases(ROOT, GitHub(environ.get("GITHUB_REPOSITORY"), ROOT), environ)
         elif args.command == "collect":
-            collect(releases_from_environment(environ), args.artifacts, args.dist)
+            collect(
+                releases_from_environment(environ),
+                args.artifacts,
+                args.dist,
+                skip=skip_from_environment(environ),
+            )
         elif args.command == "github-release":
             github_releases(
                 GitHub(environ.get("GITHUB_REPOSITORY"), ROOT),
