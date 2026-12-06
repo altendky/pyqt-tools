@@ -56,7 +56,10 @@ EXTRA_SOURCES = {
 # https://pypi.org/manage/project/<project>/settings/.  PyPI counts in MiB.
 MIB = 1024 * 1024
 DEFAULT_FILE_LIMIT = 100 * MIB
-FILE_LIMITS = {"qt6-applications": 200 * MIB}
+FILE_LIMITS = {
+    "qt5-applications": 200 * MIB,
+    "qt6-applications": 200 * MIB,
+}
 # Warn when a wheel passes this share of its limit.
 FILE_LIMIT_WARNING = 0.9
 NUMBER = r"(?:0|[1-9][0-9]*)"
