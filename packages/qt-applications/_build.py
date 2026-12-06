@@ -1098,6 +1098,55 @@ def build(configuration: Configuration):
         if not directory.is_dir():
             raise Exception(f"Missing plugin directory: {directory}")
         all_plugin_paths.extend(directory.glob("*"))
+
+    checkpoint("Define QML Imports")
+    # Qt 5's default install includes add-on libraries the applications don't
+    # use, and their QML modules would bring them along.
+    excluded_qml_modules = {
+        "Qt/labs/location",
+        "Qt/WebSockets",
+        "Qt3D",
+        "QtBluetooth",
+        "QtGamepad",
+        "QtLocation",
+        "QtMultimedia",
+        "QtNfc",
+        "QtPositioning",
+        "QtQml/RemoteObjects",
+        "QtQuick/Scene2D",
+        "QtQuick/Scene3D",
+        "QtRemoteObjects",
+        "QtScxml",
+        "QtSensors",
+        "QtWebChannel",
+        "QtWebSockets",
+        "QtWebView",
+    }
+    qml_path = qt_paths.compiler.joinpath("qml")
+    if not qml_path.is_dir():
+        raise Exception(f"Missing QML directory: {qml_path}")
+    qml_file_paths = []
+    for path in qml_path.rglob("*"):
+        relative_path = path.relative_to(qml_path)
+        if (
+            path.is_dir()
+            or relative_path.suffix in {".a", ".lib", ".pdb", ".prl"}
+            or any(
+                part.startswith("objects-") or part.endswith(".dSYM")
+                for part in relative_path.parts
+            )
+            or any(
+                relative_path.as_posix().startswith(f"{module}/")
+                for module in excluded_qml_modules
+            )
+        ):
+            continue
+        if relative_path.suffix in {".dll", ".dylib", ".so"}:
+            # Plugins, which need their libraries copied too.
+            all_plugin_paths.append(path)
+        else:
+            qml_file_paths.append(path)
+
     if configuration.platform == "win32":
         stems = [path.stem for path in all_plugin_paths]
         plugin_paths = [
@@ -1145,6 +1194,13 @@ def build(configuration: Configuration):
                 base=qt_paths.compiler,
                 paths=qt_paths.translation.glob("*.qm"),
             )
+        ),
+        *(
+            FileCopyAction.from_path(
+                source=path,
+                root=qt_paths.compiler,
+            )
+            for path in qml_file_paths
         ),
     }
 
