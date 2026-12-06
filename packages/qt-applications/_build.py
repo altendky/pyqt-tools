@@ -1062,42 +1062,13 @@ def build(configuration: Configuration):
     print(" ---- end all applications:")
 
     checkpoint("Define Plugins")
-    # On Windows, windeployqt adds most other plugins the applications use.
-    plugin_directory_names = {
-        "linux": [
-            "designer",
-            "iconengines",
-            "imageformats",
-            "platforminputcontexts",
-            "platforms",
-            "sqldrivers",
-            # The Wayland platform plugins load these, and without a shell
-            # integration they run without showing any windows.
-            "wayland-decoration-client",
-            "wayland-graphics-integration-client",
-            "wayland-shell-integration",
-            "xcbglintegrations",
-        ],
-        "darwin": [
-            "designer",
-            "iconengines",
-            "imageformats",
-            "platforms",
-            "sqldrivers",
-            "styles",
-        ],
-        "win32": [
-            "designer",
-            "platforms",
-            "sqldrivers",
-        ],
-    }[configuration.platform]
-    all_plugin_paths = []
-    for name in plugin_directory_names:
-        directory = qt_paths.plugins.joinpath(name)
-        if not directory.is_dir():
-            raise Exception(f"Missing plugin directory: {directory}")
-        all_plugin_paths.extend(directory.glob("*"))
+    # Every plugin, except QtWebEngine's, which isn't included.
+    all_plugin_paths = [
+        path
+        for path in sorted(qt_paths.plugins.glob("*/*"))
+        if path.suffix in {".dll", ".dylib", ".so"}
+        and "webengine" not in path.name.casefold()
+    ]
     if configuration.platform == "win32":
         stems = [path.stem for path in all_plugin_paths]
         plugin_paths = [
