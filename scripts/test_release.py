@@ -1171,6 +1171,66 @@ class CollectTests(unittest.TestCase):
             self.collect(Release("qt-applications", "2.4"))
 
 
+class SizeTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = pathlib.Path(directory.name)
+        # Sizes in tens of bytes instead of MiB.
+        self.enterContext(mock.patch.object(release, "MIB", 10))
+        self.enterContext(mock.patch.object(release, "DEFAULT_FILE_LIMIT", 1000))
+        self.enterContext(
+            mock.patch.object(release, "FILE_LIMITS", {"qt6-applications": 2000})
+        )
+
+    def wheel(self, name, size):
+        path = self.directory / name
+        path.write_bytes(b"x" * size)
+        return path
+
+    def check(self, *paths):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            release.check_sizes(paths)
+        return output.getvalue()
+
+    def test_under(self):
+        output = self.check(self.wheel("qt6_tools-6.12.1.2.0-py3-none-any.whl", 900))
+        self.assertNotIn("::warning::", output)
+
+    def test_close(self):
+        output = self.check(self.wheel("qt6_tools-6.12.1.2.0-py3-none-any.whl", 901))
+        self.assertIn("::warning::qt6_tools", output)
+
+    def test_over(self):
+        name = "qt5_applications-5.15.2.3.0-py3-none-win_amd64.whl"
+        with self.assertRaisesRegex(
+            ReleaseError,
+            f"{name} is 100.1 MB, for qt5-applications's PyPI limit of 100 MB",
+        ):
+            self.check(self.wheel(name, 1001))
+
+    def test_project_limit(self):
+        name = "qt6_applications-6.12.1.3.0-1-py3-none-macosx_14_0_universal2.whl"
+        self.check(self.wheel(name, 1500))
+        with self.assertRaisesRegex(ReleaseError, "limit of 200 MB"):
+            self.check(self.wheel(name, 2001))
+
+    def test_collect_checks_before_publishing(self):
+        artifact = self.directory / "artifacts" / "qt-tools" / "a"
+        artifact.mkdir(parents=True)
+        (artifact / "qt6_tools-6.12.1.1.4-py3-none-any.whl").write_bytes(b"x" * 1001)
+        with (
+            self.assertRaisesRegex(ReleaseError, "Too large for PyPI"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            release.collect(
+                [Release("qt-tools", "1.4")],
+                self.directory / "artifacts",
+                self.directory / "dist",
+            )
+
+
 class GitHubReleaseTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
