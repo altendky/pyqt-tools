@@ -1,9 +1,11 @@
 import importlib
 import importlib.metadata
 import os
+import shutil
 import subprocess
 import sys
 import sysconfig
+import time
 
 import pytest
 
@@ -87,6 +89,78 @@ def test_designer():
                 env={**create_environment(os.environ), "QT_DEBUG_PLUGINS": "1"},
                 timeout=10,
             )
+
+
+@pytest.fixture
+def wayland_environment(tmp_path):
+    # A headless Wayland compositor, with the environment for connecting to it.
+    weston = shutil.which("weston")
+    if weston is None:
+        message = "Weston is needed to test on Wayland"
+        if os.environ.get("CI"):
+            pytest.fail(message)
+        pytest.skip(message)
+
+    runtime_directory = tmp_path / "runtime"
+    runtime_directory.mkdir(mode=0o700)
+    environment = {
+        "XDG_RUNTIME_DIR": fspath(runtime_directory),
+        "WAYLAND_DISPLAY": "qt-applications-test",
+    }
+    process = subprocess.Popen(
+        [
+            weston,
+            "--backend=headless-backend.so",
+            f"--socket={environment['WAYLAND_DISPLAY']}",
+            "--idle-time=0",
+        ],
+        env={**os.environ, **environment},
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not runtime_directory.joinpath(environment["WAYLAND_DISPLAY"]).exists():
+            assert process.poll() is None, f"Weston exited with {process.returncode}"
+            assert time.monotonic() < deadline, "Weston didn't start"
+            time.sleep(0.1)
+
+        yield environment
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Wayland is only on Linux")
+def test_designer_wayland(tmp_path, wayland_environment):
+    # Without a window Designer still runs, so look for it asking the
+    # compositor for one, in the protocol messages from WAYLAND_DEBUG.
+    stderr_path = tmp_path / "stderr.txt"
+    with stderr_path.open("w") as stderr:
+        process = subprocess.Popen(
+            [fspath(qt_applications._application_path("designer"))],
+            env={
+                **create_environment(os.environ),
+                **wayland_environment,
+                "QT_QPA_PLATFORM": "wayland",
+                "WAYLAND_DEBUG": "client",
+            },
+            stderr=stderr,
+        )
+
+    def qt_messages():
+        output = stderr_path.read_text(errors="replace")
+        return "\n".join(
+            line for line in output.splitlines() if not line.startswith("[")
+        )
+
+    try:
+        deadline = time.monotonic() + 30
+        while ".get_toplevel(" not in stderr_path.read_text(errors="replace"):
+            assert process.poll() is None, qt_messages()
+            assert time.monotonic() < deadline, qt_messages()
+            time.sleep(0.5)
+    finally:
+        process.kill()
+        process.wait()
 
 
 def test_qmlscene():
