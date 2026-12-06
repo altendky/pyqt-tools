@@ -307,12 +307,13 @@ jobs:
         with:
           name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
-      - name: Install Weston
-        # For testing on Wayland.
+      - name: Install test dependencies
+        # Weston for testing on Wayland, and PulseAudio's library for Qt 5's
+        # Multimedia, which the wheels leave to the system.
         if: runner.os == 'Linux'
         run: |
           apt-get update
-          apt-get install --yes weston
+          apt-get install --yes libpulse-mainloop-glib0 weston
       - name: Install
         run: |
           python .github/scripts/constraints.py wheelhouse | tee constraints.txt
