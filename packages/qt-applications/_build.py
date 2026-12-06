@@ -1078,6 +1078,18 @@ def build(configuration: Configuration):
             *qt_paths.plugins.joinpath("platforms").glob("*"),
             *qt_paths.plugins.joinpath("sqldrivers").glob("*"),
         ]
+    if configuration.platform == "linux":
+        # The Wayland platform plugins load these, and without a shell
+        # integration they run without showing any windows.
+        for name in [
+            "wayland-decoration-client",
+            "wayland-graphics-integration-client",
+            "wayland-shell-integration",
+        ]:
+            directory = qt_paths.plugins.joinpath(name)
+            if not directory.is_dir():
+                raise Exception(f"Missing Wayland plugin directory: {directory}")
+            plugin_paths.extend(directory.glob("*"))
 
     plugin_type = {
         "linux": LinuxPlugin,
