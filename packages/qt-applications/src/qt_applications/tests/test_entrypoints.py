@@ -386,6 +386,57 @@ def test_qml_imports(tmp_path):
     assert "Loaded the QML imports" in output, output
 
 
+# The QML modules of Qt 5's add-on libraries, which Qt 6's default install
+# doesn't have.
+qml_addon_imports_source = """\
+import QtQuick 2.15
+import QtQuick.Window 2.15
+import Qt3D.Core 2.14
+import QtBluetooth 5.2
+import QtGamepad 1.0
+import QtLocation 5.12
+import QtMultimedia 5.7
+import QtNfc 5.2
+import QtPositioning 5.14
+import QtQuick.Scene3D 2.14
+import QtRemoteObjects 5.15
+import QtScxml 5.8
+import QtSensors 5.9
+import QtWebChannel 1.0
+import QtWebSockets 1.1
+import QtWebView 1.1
+
+Window {
+    Timer {
+        interval: 0
+        running: true
+        onTriggered: {
+            console.log("Loaded the QML imports")
+            Qt.quit()
+        }
+    }
+}
+"""
+
+
+@pytest.mark.skipif(major != 5, reason="Qt 6's default install has no add-ons")
+def test_qml_addon_imports(tmp_path):
+    path = tmp_path / "imports.qml"
+    path.write_text(qml_addon_imports_source)
+
+    completed_process = subprocess.run(
+        [*application_command("qml"), fspath(path)],
+        env={**create_environment(os.environ), **qml_environment},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    output = completed_process.stdout + completed_process.stderr
+    assert completed_process.returncode == 0, output
+    assert "Loaded the QML imports" in output, output
+
+
 def test_qmltestrunner(tmp_path):
     path = tmp_path / "tst_example.qml"
     path.write_text(

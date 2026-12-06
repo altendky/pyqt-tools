@@ -1062,82 +1062,29 @@ def build(configuration: Configuration):
     print(" ---- end all applications:")
 
     checkpoint("Define Plugins")
-    # On Windows, windeployqt adds most other plugins the applications use.
-    plugin_directory_names = {
-        "linux": [
-            "designer",
-            "iconengines",
-            "imageformats",
-            "platforminputcontexts",
-            "platforms",
-            "sqldrivers",
-            # The Wayland platform plugins load these, and without a shell
-            # integration they run without showing any windows.
-            "wayland-decoration-client",
-            "wayland-graphics-integration-client",
-            "wayland-shell-integration",
-            "xcbglintegrations",
-        ],
-        "darwin": [
-            "designer",
-            "iconengines",
-            "imageformats",
-            "platforms",
-            "sqldrivers",
-            "styles",
-        ],
-        "win32": [
-            "designer",
-            "platforms",
-            "sqldrivers",
-        ],
-    }[configuration.platform]
-    all_plugin_paths = []
-    for name in plugin_directory_names:
-        directory = qt_paths.plugins.joinpath(name)
-        if not directory.is_dir():
-            raise Exception(f"Missing plugin directory: {directory}")
-        all_plugin_paths.extend(directory.glob("*"))
+    # Every plugin, except QtWebEngine's, which isn't included.
+    all_plugin_paths = [
+        path
+        for path in sorted(qt_paths.plugins.glob("*/*"))
+        if path.suffix in {".dll", ".dylib", ".so"}
+        and "webengine" not in path.name.casefold()
+    ]
 
     checkpoint("Define QML Imports")
-    # Qt 5's default install includes add-on libraries the applications don't
-    # use, and their QML modules would bring them along.
-    excluded_qml_modules = {
-        "Qt/labs/location",
-        "Qt/WebSockets",
-        "Qt3D",
-        "QtBluetooth",
-        "QtGamepad",
-        "QtLocation",
-        "QtMultimedia",
-        "QtNfc",
-        "QtPositioning",
-        "QtQml/RemoteObjects",
-        "QtQuick/Scene2D",
-        "QtQuick/Scene3D",
-        "QtRemoteObjects",
-        "QtScxml",
-        "QtSensors",
-        "QtWebChannel",
-        "QtWebSockets",
-        "QtWebView",
-    }
+    # Every QML module, except QtWebEngine's, without build leftovers.
     qml_path = qt_paths.compiler.joinpath("qml")
     if not qml_path.is_dir():
         raise Exception(f"Missing QML directory: {qml_path}")
     qml_file_paths = []
-    for path in qml_path.rglob("*"):
+    for path in sorted(qml_path.rglob("*")):
         relative_path = path.relative_to(qml_path)
         if (
             path.is_dir()
+            or "webengine" in relative_path.as_posix().casefold()
             or relative_path.suffix in {".a", ".lib", ".pdb", ".prl"}
             or any(
                 part.startswith("objects-") or part.endswith(".dSYM")
                 for part in relative_path.parts
-            )
-            or any(
-                relative_path.as_posix().startswith(f"{module}/")
-                for module in excluded_qml_modules
             )
         ):
             continue
