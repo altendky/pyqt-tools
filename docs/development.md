@@ -16,6 +16,10 @@ view a file's history from before the move, pass both paths:
 git log -- packages/qt-tools/setup.py setup.py
 ```
 
+## qt-applications contents
+
+See [what qt-applications includes](qt-applications.md), and why.
+
 ## Releases
 
 Releases are made through pull requests opened with `mise run release`, for
