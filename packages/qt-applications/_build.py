@@ -1062,11 +1062,14 @@ def build(configuration: Configuration):
     print(" ---- end all applications:")
 
     checkpoint("Define Plugins")
+    # Every plugin, except QtWebEngine's, which isn't included.
+    all_plugin_paths = [
+        path
+        for path in sorted(qt_paths.plugins.glob("*/*"))
+        if path.suffix in {".dll", ".dylib", ".so"}
+        and "webengine" not in path.name.casefold()
+    ]
     if configuration.platform == "win32":
-        all_plugin_paths = [
-            *qt_paths.plugins.joinpath("platforms").glob("*"),
-            *qt_paths.plugins.joinpath("sqldrivers").glob("*"),
-        ]
         stems = [path.stem for path in all_plugin_paths]
         plugin_paths = [
             path
@@ -1074,22 +1077,7 @@ def build(configuration: Configuration):
             if not (path.stem.endswith("d") and path.stem[:-1] in stems)
         ]
     else:
-        plugin_paths = [
-            *qt_paths.plugins.joinpath("platforms").glob("*"),
-            *qt_paths.plugins.joinpath("sqldrivers").glob("*"),
-        ]
-    if configuration.platform == "linux":
-        # The Wayland platform plugins load these, and without a shell
-        # integration they run without showing any windows.
-        for name in [
-            "wayland-decoration-client",
-            "wayland-graphics-integration-client",
-            "wayland-shell-integration",
-        ]:
-            directory = qt_paths.plugins.joinpath(name)
-            if not directory.is_dir():
-                raise Exception(f"Missing Wayland plugin directory: {directory}")
-            plugin_paths.extend(directory.glob("*"))
+        plugin_paths = all_plugin_paths
 
     plugin_type = {
         "linux": LinuxPlugin,
