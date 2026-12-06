@@ -1368,6 +1368,30 @@ def windeployqt_list_source(
 
 
 def install_qt(configuration):
+    # Every add-on module, except QtWebEngine, and without debug information.
+    # See docs/qt-applications.md.
+    listing = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "aqt",
+            "list-qt",
+            configuration.qt_host,
+            "desktop",
+            "--modules",
+            configuration.qt_version,
+            configuration.architecture,
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    modules = [
+        module
+        for module in listing.stdout.split()
+        if "debug" not in module and not module.startswith("qtwebengine")
+    ]
+
     report_and_check_call(
         command=[
             sys.executable,
@@ -1380,6 +1404,8 @@ def install_qt(configuration):
             "desktop",
             configuration.qt_version,
             configuration.architecture,
+            "--modules",
+            *modules,
         ],
     )
 

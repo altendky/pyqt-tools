@@ -6,10 +6,10 @@ install, so the wheels include what a Qt install provides for running them, and
 leave out what is only for building against Qt.
 
 The build in `packages/qt-applications/_build.py` installs Qt with
-`aqt install-qt`, using its default archives for the Qt version in
-`.github/ci-config.json`.  Modules outside those archives aren't included.
-Qt 5's default archives include its add-on modules, such as Qt3D, Location and
-Multimedia, while Qt 6's don't.
+`aqt install-qt`, for the Qt version in `.github/ci-config.json`, with every
+add-on module aqt offers apart from QtWebEngine.  Qt 6's Qt3D and Location
+are in parts of Qt's repository that aqt doesn't install from, so they aren't
+included.
 
 ## Included
 
@@ -32,9 +32,10 @@ Multimedia, while Qt 6's don't.
 - Debug builds and symbols: Windows debug libraries, `.pdb` files and `.dSYM`
   bundles.
 - Documentation and examples, so Assistant has no Qt documentation to show.
-- QtWebEngine and anything using it.  It isn't in aqt's default archives, and
-  has been left out since 2017 without a recorded reason.  Its size would
-  likely push the macOS wheels past PyPI's limit.
+- QtWebEngine and anything using it.  It has been left out since 2017,
+  without a recorded reason at the time.  Now its size is the reason: Qt 6's
+  macOS archives for it alone are 153 MiB, compressed, which would take the
+  wheel past PyPI's limit.
 - System libraries.  Only files from the Qt install are included, so plugins
   that use system libraries, such as OpenGL, GTK, CUPS, GStreamer, or
   PulseAudio for Qt 5's Multimedia, work where the system has them.
@@ -60,3 +61,8 @@ Linux and macOS used to include only the `platforms` and `sqldrivers` plugins,
 and no wheels included QML modules, though Windows wheels did briefly in 2019.
 That left Designer without a window on Wayland, and without many image
 formats, and the QML tools unable to load most QML (#237, #240, #241).
+
+The build used aqt's default archives from 2020.  For Qt 5 they include most
+of Qt's modules, but Qt 6 moved most of them to optional add-ons, so the Qt 6
+wheels had much less of Qt than the Qt 5 ones until the add-ons were included
+(#246).
