@@ -307,6 +307,12 @@ jobs:
         with:
           name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
+      - name: Install Weston
+        # For testing on Wayland.
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install --yes weston
       - name: Install
         run: |
           python .github/scripts/constraints.py wheelhouse | tee constraints.txt
