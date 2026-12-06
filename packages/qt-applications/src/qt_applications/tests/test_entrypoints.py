@@ -1,6 +1,7 @@
 import importlib
 import importlib.metadata
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -129,38 +130,146 @@ def wayland_environment(tmp_path):
         process.wait(timeout=10)
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Wayland is only on Linux")
-def test_designer_wayland(tmp_path, wayland_environment):
-    # Without a window Designer still runs, so look for it asking the
-    # compositor for one, in the protocol messages from WAYLAND_DEBUG.
-    stderr_path = tmp_path / "stderr.txt"
-    with stderr_path.open("w") as stderr:
-        process = subprocess.Popen(
-            [fspath(qt_applications._application_path("designer"))],
-            env={
-                **create_environment(os.environ),
-                **wayland_environment,
-                "QT_QPA_PLATFORM": "wayland",
-                "WAYLAND_DEBUG": "client",
-            },
-            stderr=stderr,
-        )
+def designer_command():
+    path = qt_applications._application_path("designer")
+    if path.suffix == ".app":
+        # Run the executable itself, rather than with open, to get its output.
+        path = path / "Contents" / "MacOS" / path.stem
 
-    def qt_messages():
-        output = stderr_path.read_text(errors="replace")
-        return "\n".join(
-            line for line in output.splitlines() if not line.startswith("[")
-        )
+    return [fspath(path)]
 
+
+def run_until(command, environment, output_path, finished, timeout=30):
+    # Run an application until its standard error output satisfies finished,
+    # and return the output.
+    with output_path.open("w") as output_file:
+        process = subprocess.Popen(command, env=environment, stderr=output_file)
     try:
-        deadline = time.monotonic() + 30
-        while ".get_toplevel(" not in stderr_path.read_text(errors="replace"):
-            assert process.poll() is None, qt_messages()
-            assert time.monotonic() < deadline, qt_messages()
+        deadline = time.monotonic() + timeout
+        while True:
+            output = output_path.read_text(errors="replace")
+            if (
+                finished(output)
+                or process.poll() is not None
+                or time.monotonic() > deadline
+            ):
+                return output
             time.sleep(0.5)
     finally:
         process.kill()
         process.wait()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Wayland is only on Linux")
+def test_designer_wayland(tmp_path, wayland_environment):
+    # Without a window Designer still runs, so look for it asking the
+    # compositor for one, in the protocol messages from WAYLAND_DEBUG.
+    def has_window(output):
+        return ".get_toplevel(" in output
+
+    output = run_until(
+        command=designer_command(),
+        environment={
+            **create_environment(os.environ),
+            **wayland_environment,
+            "QT_QPA_PLATFORM": "wayland",
+            "WAYLAND_DEBUG": "client",
+        },
+        output_path=tmp_path / "stderr.txt",
+        finished=has_window,
+    )
+
+    qt_messages = "\n".join(
+        line for line in output.splitlines() if not line.startswith("[")
+    )
+    assert has_window(output), qt_messages
+
+
+# Plugins Designer should find at startup, by directory, with keys from their
+# metadata.  An empty set accepts any keys.
+expected_designer_plugins = {
+    "iconengines": {"svg"},
+    "imageformats": {"gif", "jpeg", "svg"},
+}
+if sys.platform == "linux":
+    expected_designer_plugins.update(
+        {
+            "platforminputcontexts": {"compose", "ibus"},
+            "xcbglintegrations": {"xcb_egl", "xcb_glx"},
+        }
+    )
+elif sys.platform == "darwin":
+    expected_designer_plugins["styles"] = set()
+
+
+def found_plugins(output):
+    # The keys of the plugins Qt found, by directory, from QT_DEBUG_PLUGINS.
+    plugins = {}
+    directory = None
+    for line in output.splitlines():
+        match = re.search(r'checking directory path "(.*)"', line)
+        if match is not None:
+            directory = match.group(1).replace("\\", "/").rpartition("/")[2]
+        elif "Got keys from plugin meta data" in line and directory is not None:
+            plugins.setdefault(directory, set()).update(re.findall(r'"([^"]*)"', line))
+
+    return plugins
+
+
+def loaded_quick_widget_plugin(output):
+    return any(
+        "loaded library" in line and "qquickwidget" in line
+        for line in output.splitlines()
+    )
+
+
+def test_designer_plugins(tmp_path):
+    def found_expected(output):
+        plugins = found_plugins(output)
+        return loaded_quick_widget_plugin(output) and all(
+            directory in plugins and keys <= plugins[directory]
+            for directory, keys in expected_designer_plugins.items()
+        )
+
+    output = run_until(
+        command=designer_command(),
+        environment={
+            **create_environment(os.environ),
+            "QT_DEBUG_PLUGINS": "1",
+            "QT_FORCE_STDERR_LOGGING": "1",
+        },
+        output_path=tmp_path / "stderr.txt",
+        finished=found_expected,
+    )
+
+    plugins = found_plugins(output)
+    assert loaded_quick_widget_plugin(output), output
+    for directory, keys in expected_designer_plugins.items():
+        assert keys <= plugins.get(directory, set()), (directory, plugins)
+        assert plugins.get(directory), (directory, plugins)
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="The OpenGL integrations are for X11 on Linux"
+)
+def test_opengl():
+    completed_process = subprocess.run(
+        [fspath(qt_applications._application_path("qtdiag"))],
+        check=True,
+        env=create_environment(os.environ),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    output = completed_process.stdout + completed_process.stderr
+    capabilities = [
+        line
+        for line in output.splitlines()
+        if line.startswith("Platform capabilities:")
+    ]
+    assert capabilities, output
+    assert "OpenGL" in capabilities[0].split(), output
 
 
 def test_qmlscene():
