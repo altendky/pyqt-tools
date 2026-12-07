@@ -415,6 +415,28 @@ def is_not_framework_symlink(path: pathlib.Path) -> bool:
     )
 
 
+def is_not_development_file(path: pathlib.Path, lib_path: pathlib.Path) -> bool:
+    # Files for building against Qt, which the applications don't use.
+    relative_path = path.relative_to(lib_path)
+    return not (
+        relative_path.parts[0] in {"cmake", "metatypes", "pkgconfig"}
+        or relative_path.suffix in {".la", ".prl"}
+        or any(
+            part == "Headers" or part.startswith("objects-")
+            for part in relative_path.parts
+        )
+    )
+
+
+def is_darwin_runtime_library_file(lib_path: pathlib.Path):
+    def filter(path: pathlib.Path) -> bool:
+        return is_not_framework_symlink(path) and is_not_development_file(
+            path=path, lib_path=lib_path
+        )
+
+    return filter
+
+
 def darwin_executable_copy_actions(
     source_path: pathlib.Path,
     reference_path: pathlib.Path,
@@ -429,7 +451,7 @@ def darwin_executable_copy_actions(
         *FileCopyAction.from_tree_path(
             source=lib_path,
             root=reference_path,
-            filter=is_not_framework_symlink,
+            filter=is_darwin_runtime_library_file(lib_path=lib_path),
         ),
     }
 
@@ -514,7 +536,7 @@ def darwin_dot_app_copy_actions(
         *FileCopyAction.from_tree_path(
             source=lib_path,
             root=reference_path,
-            filter=is_not_framework_symlink,
+            filter=is_darwin_runtime_library_file(lib_path=lib_path),
         ),
     }
 
@@ -1062,7 +1084,8 @@ def build(configuration: Configuration):
     print(" ---- end all applications:")
 
     checkpoint("Define Plugins")
-    # Every plugin, except QtWebEngine's, which isn't included.
+    # Every plugin, except QtWebEngine's, which isn't included.  See
+    # docs/qt-applications.md.
     all_plugin_paths = [
         path
         for path in sorted(qt_paths.plugins.glob("*/*"))
@@ -1148,6 +1171,14 @@ def build(configuration: Configuration):
                 root=qt_paths.compiler,
             )
             for path in qml_file_paths
+        ),
+        # Linguist's phrase books.
+        *(
+            FileCopyAction.from_path(
+                source=path,
+                root=qt_paths.compiler,
+            )
+            for path in qt_paths.compiler.joinpath("phrasebooks").glob("*.qph")
         ),
     }
 

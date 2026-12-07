@@ -11,6 +11,10 @@ repeating the same large files in several packages for different Python
 versions.  These files are not intended to be used directly.  The package
 doesn't depend on PyQt or PySide, so it can be used alongside either.
 
+It includes Qt's applications with the plugins, QML modules and translations
+they use, but not Qt's files for building against it, its documentation, or
+QtWebEngine.
+
 
 .. |PyPI| image:: https://img.shields.io/pypi/v/qt6-applications.svg
    :alt: PyPI version

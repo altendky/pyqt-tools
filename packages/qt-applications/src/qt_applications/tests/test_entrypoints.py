@@ -482,3 +482,21 @@ def test_qmllint_imports(tmp_path):
 
     output = completed_process.stdout + completed_process.stderr
     assert "Failed to import" not in output, output
+
+
+def test_phrasebooks():
+    # Linguist offers these from Qt's data directory.
+    assert sorted(qt_applications._qt.joinpath("phrasebooks").glob("*.qph"))
+
+
+def test_no_development_files():
+    # Files for building against Qt aren't included.  See
+    # docs/qt-applications.md.
+    development_files = [
+        path.relative_to(qt_applications._qt).as_posix()
+        for path in qt_applications._qt.rglob("*")
+        if path.suffix in {".a", ".cmake", ".h", ".la", ".lib", ".pc", ".pdb", ".prl"}
+        or path.name == "Headers"
+        or path.name.startswith("objects-")
+    ]
+    assert development_files == []
