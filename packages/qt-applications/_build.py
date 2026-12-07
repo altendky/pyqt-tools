@@ -1069,6 +1069,31 @@ def build(configuration: Configuration):
         if path.suffix in {".dll", ".dylib", ".so"}
         and "webengine" not in path.name.casefold()
     ]
+
+    checkpoint("Define QML Imports")
+    # Every QML module, except QtWebEngine's, without build leftovers.
+    qml_path = qt_paths.compiler.joinpath("qml")
+    if not qml_path.is_dir():
+        raise Exception(f"Missing QML directory: {qml_path}")
+    qml_file_paths = []
+    for path in sorted(qml_path.rglob("*")):
+        relative_path = path.relative_to(qml_path)
+        if (
+            path.is_dir()
+            or "webengine" in relative_path.as_posix().casefold()
+            or relative_path.suffix in {".a", ".lib", ".pdb", ".prl"}
+            or any(
+                part.startswith("objects-") or part.endswith(".dSYM")
+                for part in relative_path.parts
+            )
+        ):
+            continue
+        if relative_path.suffix in {".dll", ".dylib", ".so"}:
+            # Plugins, which need their libraries copied too.
+            all_plugin_paths.append(path)
+        else:
+            qml_file_paths.append(path)
+
     if configuration.platform == "win32":
         stems = [path.stem for path in all_plugin_paths]
         plugin_paths = [
@@ -1116,6 +1141,13 @@ def build(configuration: Configuration):
                 base=qt_paths.compiler,
                 paths=qt_paths.translation.glob("*.qm"),
             )
+        ),
+        *(
+            FileCopyAction.from_path(
+                source=path,
+                root=qt_paths.compiler,
+            )
+            for path in qml_file_paths
         ),
     }
 

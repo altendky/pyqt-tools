@@ -130,13 +130,17 @@ def wayland_environment(tmp_path):
         process.wait(timeout=10)
 
 
-def designer_command():
-    path = qt_applications._application_path("designer")
+def application_command(name):
+    path = qt_applications._application_path(name)
     if path.suffix == ".app":
         # Run the executable itself, rather than with open, to get its output.
         path = path / "Contents" / "MacOS" / path.stem
 
     return [fspath(path)]
+
+
+def designer_command():
+    return application_command("designer")
 
 
 def run_until(command, environment, output_path, finished, timeout=30):
@@ -328,3 +332,153 @@ def test_qt_conf_names_library_executables_variable():
 #     )
 #
 #     assert b'de_DE' in completed_process.stdout
+
+
+# Runs QML without a display or OpenGL, with console.log going to stderr.
+qml_environment = {
+    "QT_FORCE_STDERR_LOGGING": "1",
+    "QT_QPA_PLATFORM": "offscreen",
+    "QT_QUICK_BACKEND": "software",
+}
+
+# Version numbers let Qt 5 import these too.
+qml_imports_source = """\
+import QtQuick 2.15
+import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
+
+Window {
+    visible: true
+
+    ColumnLayout {
+        Button {
+            text: "Button"
+        }
+    }
+
+    Timer {
+        interval: 0
+        running: true
+        onTriggered: {
+            console.log("Loaded the QML imports")
+            Qt.quit()
+        }
+    }
+}
+"""
+
+
+def test_qml_imports(tmp_path):
+    path = tmp_path / "imports.qml"
+    path.write_text(qml_imports_source)
+
+    completed_process = subprocess.run(
+        [*application_command("qml"), fspath(path)],
+        env={**create_environment(os.environ), **qml_environment},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    output = completed_process.stdout + completed_process.stderr
+    assert completed_process.returncode == 0, output
+    assert "Loaded the QML imports" in output, output
+
+
+# The QML modules of Qt 5's add-on libraries, which Qt 6's default install
+# doesn't have.
+qml_addon_imports_source = """\
+import QtQuick 2.15
+import QtQuick.Window 2.15
+import Qt3D.Core 2.14
+import QtBluetooth 5.2
+import QtGamepad 1.0
+import QtLocation 5.12
+import QtMultimedia 5.7
+import QtNfc 5.2
+import QtPositioning 5.14
+import QtQuick.Scene3D 2.14
+import QtRemoteObjects 5.15
+import QtScxml 5.8
+import QtSensors 5.9
+import QtWebChannel 1.0
+import QtWebSockets 1.1
+import QtWebView 1.1
+
+Window {
+    Timer {
+        interval: 0
+        running: true
+        onTriggered: {
+            console.log("Loaded the QML imports")
+            Qt.quit()
+        }
+    }
+}
+"""
+
+
+@pytest.mark.skipif(major != 5, reason="Qt 6's default install has no add-ons")
+def test_qml_addon_imports(tmp_path):
+    path = tmp_path / "imports.qml"
+    path.write_text(qml_addon_imports_source)
+
+    completed_process = subprocess.run(
+        [*application_command("qml"), fspath(path)],
+        env={**create_environment(os.environ), **qml_environment},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    output = completed_process.stdout + completed_process.stderr
+    assert completed_process.returncode == 0, output
+    assert "Loaded the QML imports" in output, output
+
+
+def test_qmltestrunner(tmp_path):
+    path = tmp_path / "tst_example.qml"
+    path.write_text(
+        """\
+import QtQuick 2.15
+import QtTest 1.15
+
+TestCase {
+    name: "Example"
+
+    function test_addition() {
+        compare(1 + 1, 2)
+    }
+}
+"""
+    )
+
+    completed_process = subprocess.run(
+        [*application_command("qmltestrunner"), "-input", fspath(path)],
+        env={**create_environment(os.environ), **qml_environment},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    output = completed_process.stdout + completed_process.stderr
+    assert completed_process.returncode == 0, output
+    assert "PASS   : qmltestrunner::Example::test_addition()" in output, output
+
+
+@pytest.mark.skipif(major < 6, reason="Qt 5's qmllint only checks syntax")
+def test_qmllint_imports(tmp_path):
+    path = tmp_path / "imports.qml"
+    path.write_text(qml_imports_source)
+
+    completed_process = subprocess.run(
+        [*application_command("qmllint"), fspath(path)],
+        env=create_environment(os.environ),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    output = completed_process.stdout + completed_process.stderr
+    assert "Failed to import" not in output, output
