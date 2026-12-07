@@ -193,7 +193,7 @@ def test_designer_wayland(tmp_path, wayland_environment):
 # metadata.  An empty set accepts any keys.
 expected_designer_plugins = {
     "iconengines": {"svg"},
-    "imageformats": {"gif", "jpeg", "svg"},
+    "imageformats": {"gif", "jpeg", "svg", "tiff", "webp"},
 }
 if sys.platform == "linux":
     expected_designer_plugins.update(
@@ -386,26 +386,63 @@ def test_qml_imports(tmp_path):
     assert "Loaded the QML imports" in output, output
 
 
-# The QML modules of Qt 5's add-on libraries, which Qt 6's default install
-# doesn't have.
-qml_addon_imports_source = """\
+# The QML modules of Qt's add-on modules.
+qml_addon_imports = {
+    5: """\
 import QtQuick 2.15
 import QtQuick.Window 2.15
 import Qt3D.Core 2.14
 import QtBluetooth 5.2
+import QtCharts 2.15
+import QtDataVisualization 1.15
 import QtGamepad 1.0
 import QtLocation 5.12
 import QtMultimedia 5.7
 import QtNfc 5.2
 import QtPositioning 5.14
 import QtQuick.Scene3D 2.14
+import QtQuick.Timeline 1.0
+import QtQuick.VirtualKeyboard 2.15
+import QtQuick3D 1.15
 import QtRemoteObjects 5.15
 import QtScxml 5.8
 import QtSensors 5.9
 import QtWebChannel 1.0
 import QtWebSockets 1.1
 import QtWebView 1.1
+import Qt.labs.lottieqt 1.0
+""",
+    6: """\
+import QtQuick
+import QtQuick.Window
+import Qt3D.Core
+import Qt5Compat.GraphicalEffects
+import QtCharts
+import QtDataVisualization
+import QtGraphs
+import QtLocation
+import QtMultimedia
+import QtPositioning
+import QtQuick.Pdf
+import QtQuick.Scene3D
+import QtQuick.Timeline
+import QtQuick.VirtualKeyboard
+import QtQuick3D
+import QtQuick3D.Physics
+import QtRemoteObjects
+import QtScxml
+import QtSensors
+import QtTextToSpeech
+import QtWebChannel
+import QtWebSockets
+import QtWebView
+import Qt.labs.lottieqt
+""",
+}
 
+qml_addon_imports_source = (
+    qml_addon_imports[major]
+    + """
 Window {
     Timer {
         interval: 0
@@ -417,9 +454,9 @@ Window {
     }
 }
 """
+)
 
 
-@pytest.mark.skipif(major != 5, reason="Qt 6's default install has no add-ons")
 def test_qml_addon_imports(tmp_path):
     path = tmp_path / "imports.qml"
     path.write_text(qml_addon_imports_source)

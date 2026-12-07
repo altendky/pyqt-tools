@@ -2,6 +2,7 @@ import faulthandler
 
 faulthandler.enable()
 
+import hashlib
 import inspect
 import itertools
 import os
@@ -14,10 +15,12 @@ import sys
 import tempfile
 import traceback
 import typing
+import xml.etree.ElementTree
 
 import attr
 import hyperlink
 import lddwrap
+import py7zr
 import requests
 import setuptools.command.build_py
 
@@ -1288,6 +1291,29 @@ def build(configuration: Configuration):
                 else:
                     break
 
+    if configuration.platform == "darwin":
+        checkpoint("Thin To This Architecture")
+        thin_darwin_files(root=destinations.package, architecture=machine)
+
+
+fat_macho_magics = {b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"}
+
+
+def thin_darwin_files(root: pathlib.Path, architecture: str):
+    # Qt 6's macOS binaries are universal.  Keeping only the architecture the
+    # wheel is built on keeps it under PyPI's file size limit.  See
+    # docs/qt-applications.md.
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open("rb") as file:
+            magic = file.read(4)
+        if magic in fat_macho_magics:
+            subprocess.run(
+                ["lipo", path, "-thin", architecture, "-output", path],
+                check=True,
+            )
+
 
 def filtered_relative_to(
     base: pathlib.Path,
@@ -1367,7 +1393,49 @@ def windeployqt_list_source(
     return [path for path in paths if path.name != "qt_en.qm" and not path.is_dir()]
 
 
+# Add-on modules that neither PyQt nor PySide provides, so not included, along
+# with QtWebEngine.  See docs/qt-applications.md.
+excluded_modules = {
+    "qtgrpc",
+    "qtlanguageserver",
+    "qtopenapi",
+    "qttasktree",
+    "qtwebengine",
+    "qtwebglplugin",
+}
+
+# Qt 6 keeps these in their own parts of Qt's repository, which aqt doesn't
+# install from yet.  See https://github.com/miurahr/aqtinstall/issues/1062 and
+# https://github.com/miurahr/aqtinstall/pull/1060.
+separate_repository_modules = ["qt3d", "qtlocation"]
+
+
 def install_qt(configuration):
+    # Every add-on module PyQt or PySide provides, without debug information.
+    # See docs/qt-applications.md.
+    listing = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "aqt",
+            "list-qt",
+            configuration.qt_host,
+            "desktop",
+            "--modules",
+            configuration.qt_version,
+            configuration.architecture,
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    listed_modules = listing.stdout.split()
+    modules = [
+        module
+        for module in listed_modules
+        if "debug" not in module and module.partition("@")[0] not in excluded_modules
+    ]
+
     report_and_check_call(
         command=[
             sys.executable,
@@ -1380,8 +1448,75 @@ def install_qt(configuration):
             "desktop",
             configuration.qt_version,
             configuration.architecture,
+            "--modules",
+            *modules,
         ],
     )
+
+    if configuration.qt_version.startswith("6."):
+        for module in separate_repository_modules:
+            if module not in listed_modules:
+                install_separate_repository_module(
+                    configuration=configuration, module=module
+                )
+
+
+def install_separate_repository_module(configuration, module):
+    host = {
+        "linux": "linux_x64",
+        "linux_arm64": "linux_arm64",
+        "mac": "mac_x64",
+        "windows": "windows_x86",
+    }[configuration.qt_host]
+    version = configuration.qt_version.replace(".", "")
+    base = f"https://download.qt.io/online/qtsdkrepository/{host}/desktop/qt6_{version}"
+    # Windows names the compiler too, such as qt6_6121_msvc2022_64_qt3d.
+    compiler = configuration.architecture.removeprefix("win64_")
+    for repository_name in [
+        f"qt6_{version}_{module}",
+        f"qt6_{version}_{compiler}_{module}",
+    ]:
+        repository = f"{base}/{repository_name}"
+        response = requests.get(f"{repository}/Updates.xml", timeout=60)
+        if response.status_code != 404:
+            break
+    response.raise_for_status()
+
+    package_name = f"qt.qt6.{version}.addons.{module}.{configuration.architecture}"
+    root = xml.etree.ElementTree.fromstring(response.content)
+    [package] = [
+        package
+        for package in root.iter("PackageUpdate")
+        if package.findtext("Name") == package_name
+    ]
+    package_version = package.findtext("Version")
+    operations = [
+        operation
+        for operation in package.iter("Operation")
+        if operation.get("name") == "Extract"
+    ]
+    if len(operations) == 0:
+        raise Exception(f"No archives found for {package_name}")
+    for operation in operations:
+        target, archive = [argument.text for argument in operation.iter("Argument")]
+        target = target.replace("@TargetDir@", fspath(configuration.qt_path.resolve()))
+        url = f"{repository}/{package_name}/{package_version}{archive}"
+        print(f"\nInstalling {url} to {target}")
+
+        response = requests.get(f"{url}.sha256", timeout=60)
+        response.raise_for_status()
+        expected_hash = response.text.split()[0]
+        response = requests.get(url, timeout=600)
+        response.raise_for_status()
+        actual_hash = hashlib.sha256(response.content).hexdigest()
+        if actual_hash != expected_hash:
+            raise Exception(f"{url} has SHA-256 {actual_hash}, not {expected_hash}")
+
+        with tempfile.TemporaryDirectory() as directory:
+            archive_path = pathlib.Path(directory, archive)
+            archive_path.write_bytes(response.content)
+            with py7zr.SevenZipFile(archive_path) as seven_zip:
+                seven_zip.extractall(path=target)
 
 
 def write_application_dict(

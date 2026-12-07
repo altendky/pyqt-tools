@@ -69,8 +69,6 @@ The exceptions:
 - Qt 5.15.2 has no Linux aarch64 or macOS arm64 builds.
 - On Linux aarch64, the PyQt wheels for Qt 6 need glibc 2.39 or newer, as in
   Debian 13 or Ubuntu 24.04.
-- On macOS, the Qt 6 applications wheel is universal, covering both
-  architectures.
 
 Not supported: 32-bit and arm64 Windows, musl-based Linux such as Alpine,
 PyPy, free-threaded Python builds, and Python before 3.11.  Older Qt and PyQt
