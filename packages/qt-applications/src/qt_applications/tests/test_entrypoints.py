@@ -415,13 +415,16 @@ import Qt.labs.lottieqt 1.0
     6: """\
 import QtQuick
 import QtQuick.Window
+import Qt3D.Core
 import Qt5Compat.GraphicalEffects
 import QtCharts
 import QtDataVisualization
 import QtGraphs
+import QtLocation
 import QtMultimedia
 import QtPositioning
 import QtQuick.Pdf
+import QtQuick.Scene3D
 import QtQuick.Timeline
 import QtQuick.VirtualKeyboard
 import QtQuick3D

@@ -5,11 +5,24 @@ qt-applications provides Qt's applications, such as Designer, Linguist and
 install, so the wheels include what a Qt install provides for running them, and
 leave out what is only for building against Qt.
 
+## Qt modules
+
+The applications are for people writing PyQt and PySide applications, so they
+should handle whatever those applications can use.  Designer should open
+their images, and `qml`, `qmllint` and `qmlls` should handle their QML.  So
+the wheels include the Qt modules that PyQt or PySide provides, including
+their separate packages such as PyQt6-Charts.  That's Qt's default install,
+and nearly all of its add-on modules.
+
+The add-on modules neither provides are left out: gRPC and Protobuf, OpenAPI,
+Task Tree and the QML language server library for Qt 6, and the WebGL
+platform plugin for Qt 5.  QtWebEngine is left out too, for its size.
+
 The build in `packages/qt-applications/_build.py` installs Qt with
-`aqt install-qt`, for the Qt version in `.github/ci-config.json`, with every
-add-on module aqt offers apart from QtWebEngine.  Qt 6's Qt3D and Location
-are in parts of Qt's repository that aqt doesn't install from, so they aren't
-included.
+`aqt install-qt`, for the Qt version in `.github/ci-config.json`, and those
+add-on modules.  Qt 6 keeps Qt3D and Location in their own parts of Qt's
+repository, which aqt doesn't install from, so the build downloads them
+itself.
 
 ## Included
 
@@ -62,7 +75,7 @@ and no wheels included QML modules, though Windows wheels did briefly in 2019.
 That left Designer without a window on Wayland, and without many image
 formats, and the QML tools unable to load most QML (#237, #240, #241).
 
-The build used aqt's default archives from 2020.  For Qt 5 they include most
-of Qt's modules, but Qt 6 moved most of them to optional add-ons, so the Qt 6
-wheels had much less of Qt than the Qt 5 ones until the add-ons were included
-(#246).
+The build used aqt's default archives from 2020, without choosing which
+modules on purpose.  For Qt 5 they include most of Qt's modules, but Qt 6
+moved most of them to optional add-ons.  Including the modules PyQt and
+PySide provide makes the Qt 5 and Qt 6 wheels alike (#246).
