@@ -1291,6 +1291,29 @@ def build(configuration: Configuration):
                 else:
                     break
 
+    if configuration.platform == "darwin":
+        checkpoint("Thin To This Architecture")
+        thin_darwin_files(root=destinations.package, architecture=machine)
+
+
+fat_macho_magics = {b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"}
+
+
+def thin_darwin_files(root: pathlib.Path, architecture: str):
+    # Qt 6's macOS binaries are universal.  Keeping only the architecture the
+    # wheel is built on keeps it under PyPI's file size limit.  See
+    # docs/qt-applications.md.
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open("rb") as file:
+            magic = file.read(4)
+        if magic in fat_macho_magics:
+            subprocess.run(
+                ["lipo", path, "-thin", architecture, "-output", path],
+                check=True,
+            )
+
 
 def filtered_relative_to(
     base: pathlib.Path,
@@ -1382,7 +1405,8 @@ excluded_modules = {
 }
 
 # Qt 6 keeps these in their own parts of Qt's repository, which aqt doesn't
-# install from.
+# install from yet.  See https://github.com/miurahr/aqtinstall/issues/1062 and
+# https://github.com/miurahr/aqtinstall/pull/1060.
 separate_repository_modules = ["qt3d", "qtlocation"]
 
 

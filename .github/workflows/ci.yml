@@ -121,7 +121,6 @@ jobs:
       build_python: ${{ steps.config.outputs.build_python }}
       platforms: ${{ steps.config.outputs.platforms }}
       exclude: ${{ steps.config.outputs.exclude }}
-      qt_applications_exclude: ${{ steps.config.outputs.qt_applications_exclude }}
       pyqt_exclude: ${{ steps.config.outputs.pyqt_exclude }}
       other_pythons: ${{ steps.config.outputs.other_pythons }}
       other_pythons_exclude: ${{ steps.config.outputs.other_pythons_exclude }}
@@ -145,15 +144,11 @@ jobs:
             echo "build_python=$(jq --raw-output '.["build-python"]' "$config")"
             echo "platforms=$(jq --compact-output .platforms "$config")"
             echo "exclude=$(jq --compact-output '.exclude // []' "$config")"
-            # A platform tests the qt-applications wheel of the platform its
-            # qt-applications-from names for a Qt major version, such as the
-            # universal macOS wheel for Qt 6, instead of building its own.
-            echo "qt_applications_exclude=$(jq --compact-output '(.exclude // []) + [.platforms[] | .name as $name | (.["qt-applications-from"] // {}) | keys[] | {platform: {name: $name}, qt: {major: .}}]' "$config")"
             # PyQt jobs also skip combinations PyQt itself does not support.
             echo "pyqt_exclude=$(jq --compact-output '(.exclude // []) + (.["pyqt-exclude"] // [])' "$config")"
             # Each other Python runs on its platform's runner and tests that
             # platform's wheels.
-            echo "other_pythons=$(jq --compact-output '. as $config | [.["other-pythons"][] | . as $other | ($config.platforms[] | select(.name == $other.platform)) as $platform | $other + ($platform | {"runs-on"}) + ($platform | with_entries(select(.key == "qt-applications-from")))]' "$config")"
+            echo "other_pythons=$(jq --compact-output '. as $config | [.["other-pythons"][] | . as $other | ($config.platforms[] | select(.name == $other.platform)) as $platform | $other + ($platform | {"runs-on"})]' "$config")"
             # The PyQt jobs' exclusions, matched against the other Pythons.
             echo "other_pythons_exclude=$(jq --compact-output '[(.exclude // []) + (.["pyqt-exclude"] // []) | .[] | {other: ((if .platform then {platform: .platform.name} else {} end) + (if .python then {python: .python} else {} end))} + del(.platform, .python)]' "$config")"
           } | tee -a "$GITHUB_OUTPUT"
@@ -224,7 +219,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.config.outputs.platforms) }}
-        exclude: ${{ fromJSON(needs.config.outputs.qt_applications_exclude) }}
+        exclude: ${{ fromJSON(needs.config.outputs.exclude) }}
         qt: ${{ fromJSON(needs.config.outputs.qt) }}
     env:
       QT_VERSION: ${{ matrix.qt.qt }}
@@ -305,7 +300,7 @@ jobs:
           venv: 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
+          name: qt-applications-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
       - name: Install test dependencies
         # Weston for testing on Wayland, and PulseAudio's library for Qt 5's
@@ -414,7 +409,7 @@ jobs:
           venv: 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
+          name: qt-applications-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -544,7 +539,7 @@ jobs:
           venv: 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
+          name: qt-applications-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -634,7 +629,7 @@ jobs:
           python-version: ${{ matrix.other.python }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qt-applications-${{ matrix.other.qt-applications-from[matrix.qt.major] || matrix.other.platform }}-qt${{ matrix.qt.qt }}
+          name: qt-applications-${{ matrix.other.platform }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -737,7 +732,7 @@ jobs:
           venv: 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qt-applications-${{ matrix.platform.qt-applications-from[matrix.qt.major] || matrix.platform.name }}-qt${{ matrix.qt.qt }}
+          name: qt-applications-${{ matrix.platform.name }}-qt${{ matrix.qt.qt }}
           path: wheelhouse
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

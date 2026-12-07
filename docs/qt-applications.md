@@ -61,6 +61,11 @@ total.  CI checks wheels against the file limits, with the limits kept in
 `scripts/release.py`.  A wheel getting too large is a reason to revisit this,
 rather than to leave things out one at a time.
 
+Qt 6's macOS binaries are universal, for both Intel and Apple Silicon, which
+made the Qt 6 macOS wheel 277 MB with these modules.  So there are separate
+macOS wheels for each architecture, each keeping only its architecture's
+binaries.
+
 ## Tests
 
 The qt-applications tests check representative parts of this: that Designer
