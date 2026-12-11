@@ -3,7 +3,7 @@ locked = true
 
 [tools]
 python = "3.14.11"
-uv = "0.13.13"
+uv = "0.13.14"
 "pipx:pre-commit" = "4.7.0"
 
 [tasks.release]
